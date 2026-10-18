@@ -1,0 +1,39 @@
+{
+  "id": "T3_d3_n24_b01_dur60_a",
+  "solvable": true,
+  "infeasibility_type": null,
+  "planted_plan": [
+    [
+      "P17",
+      "P21",
+      "P13",
+      "P16",
+      "P23",
+      "P12",
+      "P3",
+      "P9"
+    ],
+    [
+      "P2",
+      "P10",
+      "P18",
+      "P24",
+      "P1",
+      "P6",
+      "P22",
+      "P15"
+    ],
+    [
+      "P20",
+      "P14",
+      "P4",
+      "P5",
+      "P11",
+      "P7",
+      "P8",
+      "P19"
+    ]
+  ],
+  "best_travel": 424,
+  "conflict_pois": null
+}
