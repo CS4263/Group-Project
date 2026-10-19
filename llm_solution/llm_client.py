@@ -1,12 +1,17 @@
 """Model calls. ClaudeCLIClient runs the local `claude -p` command in place of a
-paid API key, for testing. Another provider only needs a class with the same
-`call` method returning an LLMResponse."""
+paid API key, for testing. DeepSeekClient calls the DeepSeek API. Another
+provider only needs a class with the same `call` method returning an LLMResponse."""
 
 import json
+import os
 import subprocess
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from dataclasses import asdict, dataclass
+
+from .schemas import REPO_ROOT
 
 
 @dataclass
@@ -70,3 +75,78 @@ class ClaudeCLIClient:
             output_tokens=usage.get("output_tokens", 0),
             error=out.get("result") if out.get("is_error") else None,
         )
+
+
+def env_value(name: str) -> str:
+    """Read a secret from the environment, falling back to the repo's .env file."""
+    if os.environ.get(name):
+        return os.environ[name]
+    env_file = REPO_ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key.strip() == name:
+                return value.strip().strip("\"'")
+    raise KeyError(f"{name} is not set in the environment or in .env")
+
+
+class DeepSeekClient:
+    """Calls the DeepSeek chat completions API (OpenAI compatible).
+
+    DeepSeek's JSON mode guarantees a JSON object but does not enforce a
+    schema, so with a schema the reply is JSON shaped only by the prompt.
+    """
+
+    URL = "https://api.deepseek.com/chat/completions"
+
+    def __init__(self, model: str = "deepseek-flash", effort: str | None = None, timeout_s: int = 1800):
+        self.model = model
+        self.effort = effort  # low, high, max; None keeps the API default (high)
+        self.timeout_s = timeout_s
+        self.key = env_value("DEEPSEEK_API_TOKEN")
+
+    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "max_tokens": 393216,  # the model maximum, so long reasoning is never cut off
+            "stream": False,
+        }
+        if self.effort is not None:
+            body["reasoning_effort"] = self.effort
+        if json_schema is not None:
+            body["response_format"] = {"type": "json_object"}
+        request = urllib.request.Request(self.URL, data=json.dumps(body).encode(), headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
+        start = time.monotonic()
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_s) as resp:
+                out = json.loads(resp.read())
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            detail = e.read().decode()[:500] if isinstance(e, urllib.error.HTTPError) else str(e)
+            return LLMResponse("", None, self.model, time.monotonic() - start, 0, 0, error=detail)
+        latency = time.monotonic() - start
+        choice = out["choices"][0]
+        text = choice["message"].get("content") or ""
+        structured = None
+        if json_schema is not None:
+            try:
+                structured = json.loads(text)
+            except json.JSONDecodeError:
+                structured = None  # the parser reports it from the text
+        usage = out.get("usage", {})
+        return LLMResponse(
+            text=text,
+            structured=structured if isinstance(structured, dict) else None,
+            model=out.get("model", self.model),
+            latency_s=latency,
+            input_tokens=usage.get("prompt_tokens", 0),
+            output_tokens=usage.get("completion_tokens", 0),
+            error="output cut off at max_tokens" if choice.get("finish_reason") == "length" else None,
+        )
+
+
+def make_client(model: str, effort: str | None):
+    if model.startswith("deepseek"):
+        return DeepSeekClient(model, effort)
+    return ClaudeCLIClient(model, effort)

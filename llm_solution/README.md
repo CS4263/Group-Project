@@ -12,7 +12,7 @@ The LLM writes the full itinerary itself: visiting order, day assignment, every 
 | `checker.py` | Validates a supplied itinerary against `docs/SCHEMA.md` and reports each violation precisely |
 | `prompts.py` | Planning, feedback and self-verification prompts, plus `PROMPT_VERSION` |
 | `parser.py` | Pulls the JSON itinerary out of a response and rejects responses that contain code |
-| `llm_client.py` | Model calls; `ClaudeCLIClient` runs the local `claude -p` command |
+| `llm_client.py` | Model calls; `ClaudeCLIClient` runs the local `claude -p` command, `DeepSeekClient` calls the DeepSeek API |
 | `workflow.py` | Applies the selected safeguards with bounded retries and decides return or withhold |
 | `evaluate.py` | Runs a configuration over cases and scores every result against the answer keys |
 
@@ -80,7 +80,7 @@ python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
 python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
 ```
 
-`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. Latency grows with output tokens, so effort is the main speed control.
+`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name runs through `claude -p`. Latency grows with output tokens, so effort is the main speed control.
 
 All model calls run one at a time, including self consistency samples, because concurrent calls slow each other down and distort latency. Do not run several evaluations at once. Each record keeps `wall_s` (what the user waits, end to end) and `latency_s` (summed over model calls).
 
