@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from . import prompts
 from .checker import check
 from .parser import parse_response
-from .schemas import ITINERARY_SCHEMA, VERIFY_SCHEMA, planner_view
+from .schemas import CODE_TIMES_ITINERARY_SCHEMA, ITINERARY_SCHEMA, planner_view, verify_schema
+from .timing import expand
 
 MAX_ROUNDS = 5  # cap on checker feedback retries, and on self-verification rounds
 
@@ -20,6 +21,8 @@ class Config:
     checker: str = "off"         # "off", "reject" (withhold invalid), "retry" (feedback, then withhold)
     self_verify: bool = False    # LLM checks and revises its own itinerary
     samples: int = 1             # independent generations; above 1, a majority must agree on the routes
+    prompt: str = "v1"           # prompt version, see prompts.py
+    code_times: bool = False     # LLM picks order, departure and rest length; code fills in times
 
 
 CONFIGS = {
@@ -80,27 +83,44 @@ class Planner:
         self.client = client
         self.config = config
 
-    def ask(self, attempts: list[dict], role: str, sample: int, user: str, schema: dict):
-        response = self.client.call(prompts.SYSTEM, user, schema if self.config.structured else None)
+    @property
+    def prompt_version(self) -> str:
+        return self.config.prompt + ("+code_times" if self.config.code_times else "")
+
+    def ask(self, instance: dict, attempts: list[dict], role: str, sample: int, user: str):
+        cfg = self.config
+        itinerary_schema = CODE_TIMES_ITINERARY_SCHEMA if cfg.code_times else ITINERARY_SCHEMA
+        schema = verify_schema(itinerary_schema) if role == "verify" else itinerary_schema
+        response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,
+                                    schema if cfg.structured else None)
         obj, error = (None, f"Model call failed: {response.error}") if response.error \
             else parse_response(response.text, response.structured)
-        attempts.append({"role": role, "sample": sample, "prompt_version": prompts.PROMPT_VERSION,
-                                "response": response.to_dict(), "parsed": obj, "parse_error": error})
+        raw = obj
+        if cfg.code_times and obj is not None:
+            if role == "verify":
+                if isinstance(obj.get("revised"), dict):
+                    revised, error = expand(instance, obj["revised"])
+                    obj = {**obj, "revised": revised} if revised is not None else None
+            else:
+                obj, error = expand(instance, obj)
+        attempts.append({"role": role, "sample": sample, "prompt_version": self.prompt_version,
+                         "response": response.to_dict(), "raw": raw, "parsed": obj, "parse_error": error})
         return obj, error, response.text
 
     def generate(self, instance: dict, sample: int):
         """One independent generation, with the per-sample safeguards applied.
         Returns the final candidate and this sample's attempts."""
-        structured = self.config.structured
+        structured, version = self.config.structured, self.config.prompt
         attempts = []
-        obj, error, text = self.ask(attempts, "plan", sample, prompts.plan_prompt(instance, structured), ITINERARY_SCHEMA)
+        obj, error, text = self.ask(instance, attempts, "plan", sample,
+                                    prompts.plan_prompt(instance, version, structured))
 
         if self.config.self_verify:
             for _ in range(MAX_ROUNDS):
                 if obj is None:
                     break
-                review, _, _ = self.ask(attempts, "verify", sample,
-                                        prompts.verify_prompt(instance, json.dumps(obj), structured), VERIFY_SCHEMA)
+                review, _, _ = self.ask(instance, attempts, "verify", sample,
+                                        prompts.verify_prompt(instance, version, json.dumps(obj), structured))
                 if review is None or review.get("verdict") == "correct" or not isinstance(review.get("revised"), dict):
                     break
                 obj = review["revised"]
@@ -118,9 +138,8 @@ class Planner:
                         break
                     feedback = [v.message for v in verdict.violations]
                 previous = json.dumps(obj) if obj is not None else text[-4000:]
-                obj, error, text = self.ask(attempts, "feedback", sample,
-                                            prompts.feedback_prompt(instance, previous, feedback, structured),
-                                            ITINERARY_SCHEMA)
+                obj, error, text = self.ask(instance, attempts, "feedback", sample,
+                                            prompts.feedback_prompt(instance, version, previous, feedback, structured))
         return obj, attempts
 
     def run(self, instance: dict) -> WorkflowResult:

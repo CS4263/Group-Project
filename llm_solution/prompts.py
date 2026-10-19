@@ -1,9 +1,21 @@
-"""Prompts for the planner. Bump PROMPT_VERSION whenever any text here changes,
-so results stay attributable to the prompt that produced them."""
+"""Prompts for the planner.
+
+Prompt versions:
+- v1: rules, output format, and the instance as JSON.
+- v2: v1 with the instance laid out for reading (labelled travel rows, each
+  POI's latest start per day) and one solved example.
+- v3: v2 plus a planning approach described in words.
+
+The text of an existing version must never change, so results stay
+attributable to the prompt that produced them. Add a new version instead.
+
+With code_times, the LLM chooses the order, the hotel departure and the rest
+length; code adds up the times (see timing.py).
+"""
 
 import json
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSIONS = ("v1", "v2", "v3")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -35,32 +47,131 @@ Output format: a single JSON object.
   "conflict_pois": null, or the POI ids that make it impossible
 }"""
 
-SYSTEM = f"""\
-You are an itinerary planner. You plan by reasoning, without running code or calling tools. Do not write code.
+CODE_TIMES_FORMAT = """\
+Output format: a single JSON object.
+{
+  "status": "plan" or "infeasible",
+  "days": [                       one entry per trip day, in order (null if infeasible)
+    {
+      "depart": int or null,      hotel departure (null only on a day with no visits)
+      "order": ["P2", "P1", ...], POI ids in visiting order
+      "rest": {"after": "P2", "minutes": int} or null
+    }
+  ],
+  "reason": null, or why no valid itinerary exists,
+  "conflict_pois": null, or the POI ids that make it impossible
+}
+You do not write visit times. They are computed from your choices: each arrival is the previous departure plus travel, each visit starts on arrival and lasts its duration, and the rest block starts when its visit ends. Choose depart and the rest minutes so that every arrival falls at or after opening and every visit ends by closing."""
 
-{RULES}
+# The example instance from docs/SCHEMA.md, used as the worked example in v2 and v3.
+EXAMPLE_INSTANCE = {
+    "meta": {"size": 3, "days": 2},
+    "hotel": {"id": "H", "name": "Hotel"},
+    "pois": [
+        {"id": "P1", "name": "Museum", "duration": 60,
+         "hours": [{"open": 600, "close": 1020}, {"open": 600, "close": 1020}]},
+        {"id": "P2", "name": "Garden", "duration": 60, "hours": [{"open": 540, "close": 720}, None]},
+        {"id": "P3", "name": "Market", "duration": 60, "hours": [None, {"open": 960, "close": 1260}]},
+    ],
+    "travel": {"nodes": ["H", "P1", "P2", "P3"],
+               "minutes": [[0, 20, 35, 25], [20, 0, 15, 30], [35, 15, 0, 20], [25, 30, 20, 0]]},
+    "constraints": {"ordering": [{"before": "P1", "after": "P3"}],
+                    "max_leg_travel": 40, "min_rest": 60, "max_wait": None},
+}
 
-{FORMAT}"""
+EXAMPLE_REASONING = """\
+P2 is open only on Day 1 and P3 only on Day 2, so P1 must share a day with one of them. P1 must come before P3, so P1 goes on Day 1 with P2 (P2 closes early, so P2 first).
+Day 1: leave at 505, arrive at P2 at 505 + 35 = 540 (opens 540), visit 540 to 600. Rest 600 to 660 (60 minutes). Travel 15 to P1, arrive 675, visit 675 to 735 (closes 1020). Return 735 + 20 = 755.
+Day 2: leave at 935, arrive at P3 at 935 + 25 = 960 (opens 960), visit 960 to 1020. Return 1020 + 25 = 1045.
+Every leg is at most 35, within the limit of 40. Total travel 35 + 15 + 20 + 25 + 25 = 120."""
+
+EXAMPLE_ANSWER = {
+    "status": "plan",
+    "days": [
+        {"depart": 505,
+         "stops": [{"poi": "P2", "start": 540, "end": 600}, {"poi": "P1", "start": 675, "end": 735}],
+         "rest": {"after": "P2", "start": 600, "end": 660}, "return": 755},
+        {"depart": 935, "stops": [{"poi": "P3", "start": 960, "end": 1020}], "rest": None, "return": 1045},
+    ],
+    "reason": None,
+    "conflict_pois": None,
+}
+
+EXAMPLE_ANSWER_CODE_TIMES = {
+    "status": "plan",
+    "days": [
+        {"depart": 505, "order": ["P2", "P1"], "rest": {"after": "P2", "minutes": 60}},
+        {"depart": 935, "order": ["P3"], "rest": None},
+    ],
+    "reason": None,
+    "conflict_pois": None,
+}
+
+APPROACH = """\
+Suggested approach:
+1. For each POI, note the days it is open and its start range from open to latest start. POIs with narrow start ranges anchor the schedule.
+2. On a multi-day trip, assign POIs to days first, respecting open days and ordering rules, and keeping POIs that are close to each other on the same day.
+3. Within a day, order stops mostly by start range. Choose the hotel departure so the first arrival lands at or after opening.
+4. Waiting is not allowed, so after the first stop every arrival is fixed by the travel times. The rest block is the only way to absorb slack: place it where the next stop would otherwise be reached before it opens.
+5. Keep every leg within max_leg_travel and prefer short legs to reduce total travel."""
+
+
+def render(instance: dict, version: str) -> str:
+    """The instance as the LLM sees it."""
+    if version == "v1":
+        return "Instance:\n" + json.dumps(instance, indent=1)
+    c = instance["constraints"]
+    ordering = ", ".join(f"{r['before']} before {r['after']}" for r in c["ordering"]) if c["ordering"] else "off"
+    lines = [
+        f"Trip: {instance['meta']['days']} day(s). Hotel: {instance['hotel']['id']}. POIs: {instance['meta']['size']}.",
+        f"Ordering: {ordering}",
+        f"max_leg_travel: {c['max_leg_travel'] if c['max_leg_travel'] is not None else 'off'}",
+        f"min_rest: {c['min_rest'] if c['min_rest'] is not None else 'off (no rest block allowed)'}",
+        "max_wait: " + ("off (no waiting allowed)" if c["max_wait"] is None else str(c["max_wait"])),
+        "",
+        "POIs (duration; per day: open to close, and the latest start = close minus duration):",
+    ]
+    for p in instance["pois"]:
+        windows = [f"Day {d} closed" if h is None
+                   else f"Day {d} {h['open']} to {h['close']} (latest start {h['close'] - p['duration']})"
+                   for d, h in enumerate(p["hours"], 1)]
+        lines.append(f"{p['id']} {p['duration']} min: " + "; ".join(windows))
+    lines += ["", "Travel minutes, one row per origin (origin: destination minutes, ...):"]
+    nodes, matrix = instance["travel"]["nodes"], instance["travel"]["minutes"]
+    for i, a in enumerate(nodes):
+        lines.append(f"{a}: " + ", ".join(f"{b} {matrix[i][j]}" for j, b in enumerate(nodes) if j != i))
+    return "\n".join(lines)
+
+
+def system_prompt(version: str, code_times: bool) -> str:
+    output_format = CODE_TIMES_FORMAT if code_times else FORMAT
+    text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
+            f"Do not write code.\n\n{RULES}\n\n{output_format}")
+    if version == "v1":
+        return text
+    answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
+    text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
+             + "\n\nReasoning:\n" + EXAMPLE_REASONING + "\n\nAnswer:\n" + json.dumps(answer))
+    if version == "v3":
+        text += "\n\n" + APPROACH
+    return text
+
 
 FREE_TEXT_TAIL = "Reason step by step, then end your answer with the final JSON object in a ```json code block."
 SCHEMA_TAIL = "Return the itinerary as the JSON object."
-
-
-def instance_text(instance: dict) -> str:
-    return "Instance:\n" + json.dumps(instance, indent=1)
 
 
 def answer_tail(structured: bool) -> str:
     return SCHEMA_TAIL if structured else FREE_TEXT_TAIL
 
 
-def plan_prompt(instance: dict, structured: bool) -> str:
-    return f"{instance_text(instance)}\n\nPlan the itinerary. {answer_tail(structured)}"
+def plan_prompt(instance: dict, version: str, structured: bool) -> str:
+    return f"{render(instance, version)}\n\nPlan the itinerary. {answer_tail(structured)}"
 
 
-def feedback_prompt(instance: dict, previous_text: str, violations: list[str], structured: bool) -> str:
+def feedback_prompt(instance: dict, version: str, previous_text: str, violations: list[str], structured: bool) -> str:
     listed = "\n".join(f"- {v}" for v in violations)
-    return (f"{instance_text(instance)}\n\n"
+    return (f"{render(instance, version)}\n\n"
             f"Your previous itinerary was:\n{previous_text}\n\n"
             f"An independent checker found these violations:\n{listed}\n\n"
             f"Produce a corrected, complete itinerary. {answer_tail(structured)}")
@@ -75,10 +186,10 @@ Output format: a single JSON object.
 }"""
 
 
-def verify_prompt(instance: dict, plan_text: str, structured: bool) -> str:
+def verify_prompt(instance: dict, version: str, plan_text: str, structured: bool) -> str:
     tail = ("Return the JSON object." if structured
             else "Reason step by step, then end your answer with the JSON object in a ```json code block.")
-    return (f"{instance_text(instance)}\n\n"
+    return (f"{render(instance, version)}\n\n"
             f"Proposed itinerary:\n{plan_text}\n\n"
             "Verify this itinerary against every rule: recompute each arrival, start, end and return time "
             "from the travel matrix, and check windows, ordering, leg limits, rest and coverage.\n\n"

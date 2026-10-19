@@ -14,6 +14,11 @@ from dataclasses import asdict, dataclass
 from .schemas import REPO_ROOT
 
 
+class CallFailed(Exception):
+    """The call produced no model output (spend limit, network or API error).
+    This is not a planner result, so the run must not be recorded."""
+
+
 @dataclass
 class LLMResponse:
     text: str
@@ -61,8 +66,9 @@ class ClaudeCLIClient:
         try:
             out = json.loads(proc.stdout)
         except json.JSONDecodeError:
-            return LLMResponse("", None, self.model, latency, 0, 0,
-                               error=f"exit {proc.returncode}: {(proc.stderr or proc.stdout)[:500]}")
+            raise CallFailed(f"exit {proc.returncode}: {(proc.stderr or proc.stdout)[:500]}")
+        if out.get("is_error"):
+            raise CallFailed(str(out.get("result"))[:500])
         usage = out.get("usage", {})
         models = list(out.get("modelUsage", {}))
         return LLMResponse(
@@ -73,7 +79,6 @@ class ClaudeCLIClient:
             input_tokens=usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
             + usage.get("cache_read_input_tokens", 0),
             output_tokens=usage.get("output_tokens", 0),
-            error=out.get("result") if out.get("is_error") else None,
         )
 
 
@@ -123,8 +128,10 @@ class DeepSeekClient:
             with urllib.request.urlopen(request, timeout=self.timeout_s) as resp:
                 out = json.loads(resp.read())
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
-            detail = e.read().decode()[:500] if isinstance(e, urllib.error.HTTPError) else str(e)
-            return LLMResponse("", None, self.model, time.monotonic() - start, 0, 0, error=detail)
+            if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+                return LLMResponse("", None, self.model, time.monotonic() - start, 0, 0,
+                                   error=f"timeout after {self.timeout_s}s")
+            raise CallFailed(e.read().decode()[:500] if isinstance(e, urllib.error.HTTPError) else str(e))
         latency = time.monotonic() - start
         choice = out["choices"][0]
         text = choice["message"].get("content") or ""

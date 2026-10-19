@@ -7,13 +7,16 @@ Example:
 """
 
 import argparse
+import dataclasses
 import json
 import statistics
+import sys
 from pathlib import Path
 
 from .checker import check
-from .llm_client import make_client
+from .llm_client import CallFailed, make_client
 from .schemas import REPO_ROOT, list_cases, load_answer, load_instance
+from .prompts import PROMPT_VERSIONS
 from .workflow import CONFIGS, Planner, is_infeasible_claim
 
 
@@ -92,18 +95,28 @@ def main():
     ap.add_argument("--model", default="claude-opus-5-5")
     ap.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"],
                     help="reasoning effort (default: the model's default; DeepSeek accepts low, high, max)")
-    ap.add_argument("--out", help="output directory (default: results/<config>_<model>[_<effort>])")
+    ap.add_argument("--prompt", choices=PROMPT_VERSIONS, default="v1", help="prompt version (default: v1)")
+    ap.add_argument("--code-times", action="store_true",
+                    help="LLM picks order, departure and rest length; code fills in the times")
+    ap.add_argument("--out", help="output directory (default: results/<config>_<model>[_<effort>][_<prompt>][_code_times])")
     args = ap.parse_args()
 
-    name = f"{args.config}_{args.model}" + (f"_{args.effort}" if args.effort else "")
+    name = (f"{args.config}_{args.model}" + (f"_{args.effort}" if args.effort else "")
+            + (f"_{args.prompt}" if args.prompt != "v1" else "") + ("_code_times" if args.code_times else ""))
+    config = dataclasses.replace(CONFIGS[args.config], prompt=args.prompt, code_times=args.code_times)
     out_dir = Path(args.out) if args.out else REPO_ROOT / "results" / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    planner = Planner(make_client(args.model, args.effort), CONFIGS[args.config])
+    planner = Planner(make_client(args.model, args.effort), config)
     jobs = [(c, r) for c in parse_cases(args.cases) for r in range(args.repeats)]
     # One call at a time: concurrent calls slow each other down and distort latency.
-    records = [run_one(planner, case, repeat, out_dir) for case, repeat in jobs]
+    try:
+        records = [run_one(planner, case, repeat, out_dir) for case, repeat in jobs]
+    except CallFailed as e:
+        # Nothing is saved for the failed run, so rerunning the same command resumes from it.
+        sys.exit(f"call_failed: {e}\nStopped. Finished runs are saved; rerun the same command to resume.")
 
-    summary = {"config": args.config, "model": args.model, "effort": args.effort, **summarise(records)}
+    summary = {"config": args.config, "model": args.model, "effort": args.effort,
+               "prompt": args.prompt, "code_times": args.code_times, **summarise(records)}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary, indent=1))
 

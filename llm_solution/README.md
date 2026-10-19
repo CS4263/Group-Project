@@ -10,7 +10,8 @@ The LLM writes the full itinerary itself: visiting order, day assignment, every 
 |---|---|
 | `schemas.py` | Loads instances and answer keys, defines the itinerary format and the JSON Schemas for structured output |
 | `checker.py` | Validates a supplied itinerary against `docs/SCHEMA.md` and reports each violation precisely |
-| `prompts.py` | Planning, feedback and self-verification prompts, plus `PROMPT_VERSION` |
+| `prompts.py` | Planning, feedback and self-verification prompts, in versions `v1`, `v2`, `v3` |
+| `timing.py` | For the code times option, fills in visit times from the LLM's order, departure and rest length |
 | `parser.py` | Pulls the JSON itinerary out of a response and rejects responses that contain code |
 | `llm_client.py` | Model calls; `ClaudeCLIClient` runs the local `claude -p` command, `DeepSeekClient` calls the DeepSeek API |
 | `workflow.py` | Applies the selected safeguards with bounded retries and decides return or withhold |
@@ -64,6 +65,17 @@ Safeguard semantics:
 - `ClaudeCLIClient` disables all tools, MCP servers, settings, hooks and session history, and runs in an empty temporary directory. The planner sees only the prompt and cannot read `output/` or run code.
 - Only `evaluate.py` reads `output/`.
 
+## Prompt versions and code times
+
+| Option | What the LLM sees or writes |
+|---|---|
+| `--prompt v1` (default) | Rules, output format, and the instance as JSON |
+| `--prompt v2` | The instance laid out for reading (labelled travel rows, each POI's latest start per day) and one solved example |
+| `--prompt v3` | `v2` plus a planning approach described in words |
+| `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
+
+The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.
+
 ## Running
 
 Tests (no model calls):
@@ -87,6 +99,8 @@ All model calls run one at a time, including self consistency samples, because c
 Each case and repeat is saved to `results/<config>_<model>[_<effort>]/case_NNN_rN.json`, holding every attempt with its prompt version, response text, token counts and latency, plus the offline score. Reruns skip saved results, so an interrupted run can be resumed. `summary.json` holds the aggregate.
 
 Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries.
+
+A call that produces no model output (a spend limit, a network or API error) is not a planner result. The run stops with `call_failed` and saves nothing for that case, so rerunning the same command resumes from it. Timeouts and outputs cut off at the token limit are model outcomes and are recorded.
 
 ## Notes for API runs
 

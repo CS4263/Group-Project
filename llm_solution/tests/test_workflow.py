@@ -3,10 +3,15 @@
 import copy
 import json
 
-from llm_solution.llm_client import LLMResponse
+import pytest
+
+from llm_solution import prompts
+from llm_solution.evaluate import run_one
+from llm_solution.llm_client import CallFailed, LLMResponse
 from llm_solution.parser import parse_response
 from llm_solution.tests.test_checker import INSTANCE, VALID
-from llm_solution.workflow import CONFIGS, Planner
+from llm_solution.timing import expand
+from llm_solution.workflow import CONFIGS, Config, Planner
 
 BROKEN = copy.deepcopy(VALID)
 BROKEN["days"][1]["stops"] = []  # P3 never visited
@@ -88,3 +93,46 @@ def test_self_consistency_abstains_without_majority():
 def test_code_response_is_rejected():
     obj, error = parse_response("```python\nprint(1)\n```\n" + reply(VALID), None)
     assert obj is None and "code" in error
+
+
+def test_code_times_expands_choices_into_full_itinerary():
+    compact = {
+        "status": "plan",
+        "days": [{"depart": 505, "order": ["P2", "P1"], "rest": {"after": "P2", "minutes": 60}},
+                 {"depart": 935, "order": ["P3"], "rest": None}],
+        "reason": None, "conflict_pois": None,
+    }
+    client = FakeClient([reply(compact)])
+    result = Planner(client, Config(code_times=True)).run(INSTANCE)
+    assert result.returned == VALID
+
+
+def test_code_times_rejects_unknown_poi():
+    plan, error = expand(INSTANCE, {"status": "plan", "days": [{"depart": 0, "order": ["P9"], "rest": None}]})
+    assert plan is None and "P9" in error
+
+
+def test_v1_prompt_unchanged():
+    assert prompts.plan_prompt(INSTANCE, "v1", False).startswith("Instance:\n{")
+    assert "Worked example" not in prompts.system_prompt("v1", False)
+
+
+def test_v2_and_v3_render_readable_instance():
+    text = prompts.render(INSTANCE, "v2")
+    assert "P2 60 min: Day 1 540 to 720 (latest start 660); Day 2 closed" in text
+    assert "H: P1 20, P2 35, P3 25" in text
+    assert "Worked example" in prompts.system_prompt("v2", False)
+    assert "Suggested approach" in prompts.system_prompt("v3", True)
+    assert "Suggested approach" not in prompts.system_prompt("v2", True)
+
+
+class FailingClient:
+    def call(self, system, user, json_schema=None):
+        raise CallFailed("You've hit your monthly spend limit")
+
+
+def test_call_failure_stops_run_without_saving(tmp_path):
+    planner = Planner(FailingClient(), CONFIGS["checker_retry"])
+    with pytest.raises(CallFailed):
+        run_one(planner, "case_001", 0, tmp_path)
+    assert list(tmp_path.iterdir()) == []

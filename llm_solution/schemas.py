@@ -95,13 +95,38 @@ ITINERARY_SCHEMA = {
     "additionalProperties": False,
 }
 
-VERIFY_SCHEMA = {
+# code_times format: the LLM gives order, departure and rest length; code fills in times.
+CODE_TIMES_DAY_SCHEMA = {
     "type": "object",
     "properties": {
-        "verdict": {"type": "string", "enum": ["correct", "incorrect"]},
-        "issues": {"type": "array", "items": {"type": "string"}},
-        "revised": ITINERARY_SCHEMA,
+        "depart": NULLABLE_INT,
+        "order": {"type": "array", "items": {"type": "string"}},
+        "rest": {
+            "type": ["object", "null"],
+            "properties": {"after": {"type": "string"}, "minutes": {"type": "integer"}},
+            "required": ["after", "minutes"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["verdict", "issues", "revised"],
+    "required": ["depart", "order", "rest"],
     "additionalProperties": False,
 }
+
+CODE_TIMES_ITINERARY_SCHEMA = {
+    **ITINERARY_SCHEMA,
+    "properties": {**ITINERARY_SCHEMA["properties"],
+                   "days": {"type": ["array", "null"], "items": CODE_TIMES_DAY_SCHEMA}},
+}
+
+
+def verify_schema(itinerary_schema: dict) -> dict:
+    return {
+        "type": "object",
+        "properties": {
+            "verdict": {"type": "string", "enum": ["correct", "incorrect"]},
+            "issues": {"type": "array", "items": {"type": "string"}},
+            "revised": itinerary_schema,
+        },
+        "required": ["verdict", "issues", "revised"],
+        "additionalProperties": False,
+    }
