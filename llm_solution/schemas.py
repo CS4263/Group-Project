@@ -1,0 +1,107 @@
+"""Shared formats: instance loading, the itinerary format the LLM must produce,
+and the JSON Schemas used for schema-constrained output.
+
+Itinerary format (all times are minutes since midnight):
+
+{
+  "status": "plan" | "infeasible",
+  "days": [
+    {
+      "depart": 505,                       # hotel departure, null on an empty day
+      "stops": [{"poi": "P2", "start": 540, "end": 600}, ...],
+      "rest": {"after": "P2", "start": 600, "end": 660} | null,
+      "return": 755                        # hotel arrival, null on an empty day
+    },
+    ...
+  ],
+  "reason": null | "why no plan exists",
+  "conflict_pois": null | ["P4", "P7"]
+}
+"""
+
+import json
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+INPUT_DIR = REPO_ROOT / "input"
+ANSWER_DIR = REPO_ROOT / "output"
+
+
+def load_instance(case: str) -> dict:
+    """Load input/<case>.json. Only this file may reach the planner."""
+    return json.loads((INPUT_DIR / f"{case}.json").read_text())
+
+
+def load_answer(case: str) -> dict:
+    """Load output/<case>.json. Evaluation layer only, never the planner."""
+    return json.loads((ANSWER_DIR / f"{case}.json").read_text())
+
+
+def planner_view(instance: dict) -> dict:
+    """The instance as shown to the LLM. The generator id leaks tier and
+    constraint level, so it is removed."""
+    return {k: v for k, v in instance.items() if k != "id"}
+
+
+def list_cases() -> list[str]:
+    return sorted(p.stem for p in INPUT_DIR.glob("case_*.json"))
+
+
+NULLABLE_INT = {"type": ["integer", "null"]}
+
+STOP_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "poi": {"type": "string"},
+        "start": {"type": "integer"},
+        "end": {"type": "integer"},
+    },
+    "required": ["poi", "start", "end"],
+    "additionalProperties": False,
+}
+
+REST_SCHEMA = {
+    "type": ["object", "null"],
+    "properties": {
+        "after": {"type": "string"},
+        "start": {"type": "integer"},
+        "end": {"type": "integer"},
+    },
+    "required": ["after", "start", "end"],
+    "additionalProperties": False,
+}
+
+DAY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "depart": NULLABLE_INT,
+        "stops": {"type": "array", "items": STOP_SCHEMA},
+        "rest": REST_SCHEMA,
+        "return": NULLABLE_INT,
+    },
+    "required": ["depart", "stops", "rest", "return"],
+    "additionalProperties": False,
+}
+
+ITINERARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string", "enum": ["plan", "infeasible"]},
+        "days": {"type": ["array", "null"], "items": DAY_SCHEMA},
+        "reason": {"type": ["string", "null"]},
+        "conflict_pois": {"type": ["array", "null"], "items": {"type": "string"}},
+    },
+    "required": ["status", "days", "reason", "conflict_pois"],
+    "additionalProperties": False,
+}
+
+VERIFY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": ["correct", "incorrect"]},
+        "issues": {"type": "array", "items": {"type": "string"}},
+        "revised": ITINERARY_SCHEMA,
+    },
+    "required": ["verdict", "issues", "revised"],
+    "additionalProperties": False,
+}
