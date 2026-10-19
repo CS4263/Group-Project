@@ -1,0 +1,94 @@
+# LLM Solution
+
+The LLM planner (Solution B in `Project-Proposal.md`) and the independent checker.
+
+The LLM writes the full itinerary itself: visiting order, day assignment, every time, and rest placement. Application code only checks and scores what it returns. No code here builds, searches for, or repairs an itinerary.
+
+## Layout
+
+| File | Responsibility |
+|---|---|
+| `schemas.py` | Loads instances and answer keys, defines the itinerary format and the JSON Schemas for structured output |
+| `checker.py` | Validates a supplied itinerary against `docs/SCHEMA.md` and reports each violation precisely |
+| `prompts.py` | Planning, feedback and self-verification prompts, plus `PROMPT_VERSION` |
+| `parser.py` | Pulls the JSON itinerary out of a response and rejects responses that contain code |
+| `llm_client.py` | Model calls; `ClaudeCLIClient` runs the local `claude -p` command |
+| `workflow.py` | Applies the selected safeguards with bounded retries and decides return or withhold |
+| `evaluate.py` | Runs a configuration over cases and scores every result against the answer keys |
+
+## Itinerary format
+
+The LLM must return explicit times, so the checker never has to choose a departure time or rest position itself.
+
+```json
+{
+  "status": "plan",
+  "days": [
+    {"depart": 505,
+     "stops": [{"poi": "P2", "start": 540, "end": 600}, {"poi": "P1", "start": 675, "end": 735}],
+     "rest": {"after": "P2", "start": 600, "end": 660},
+     "return": 755},
+    {"depart": 935, "stops": [{"poi": "P3", "start": 960, "end": 1020}], "rest": null, "return": 1045}
+  ],
+  "reason": null,
+  "conflict_pois": null
+}
+```
+
+To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason` and `conflict_pois`.
+
+## Configurations
+
+| Name | Structured output | Checker | Self verification | Samples |
+|---|---|---|---|---|
+| `baseline` | no | off | no | 1 |
+| `schema` | yes | off | no | 1 |
+| `checker_reject` | no | withhold invalid | no | 1 |
+| `checker_retry` | no | feedback, up to 5 retries, then withhold | no | 1 |
+| `self_verify` | no | off | up to 5 rounds | 1 |
+| `self_consistency` | no | off | no | 5 |
+| `schema_retry` | yes | feedback | no | 1 |
+| `schema_retry_consistency` | yes | feedback | no | 5 |
+| `all` | yes | feedback | up to 5 rounds | 5 |
+
+Safeguard semantics:
+
+- **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
+- **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
+- **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
+- A withheld itinerary is an abstention, not a solved case.
+
+## Planner isolation
+
+- The generator `id` is removed before prompting, since it reveals tier and constraint level.
+- `ClaudeCLIClient` disables all tools, MCP servers, settings, hooks and session history, and runs in an empty temporary directory. The planner sees only the prompt and cannot read `output/` or run code.
+- Only `evaluate.py` reads `output/`.
+
+## Running
+
+Tests (no model calls):
+
+```bash
+python3 -m pytest llm_solution/tests
+```
+
+A run, using your Claude Code login instead of an API key:
+
+```bash
+python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
+python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
+python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
+```
+
+`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. Latency grows with output tokens, so effort is the main speed control.
+
+All model calls run one at a time, including self consistency samples, because concurrent calls slow each other down and distort latency. Do not run several evaluations at once. Each record keeps `wall_s` (what the user waits, end to end) and `latency_s` (summed over model calls).
+
+Each case and repeat is saved to `results/<config>_<model>[_<effort>]/case_NNN_rN.json`, holding every attempt with its prompt version, response text, token counts and latency, plus the offline score. Reruns skip saved results, so an interrupted run can be resumed. `summary.json` holds the aggregate.
+
+Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries.
+
+## Notes for API runs
+
+- Latency from `claude -p` includes a few seconds of CLI startup per call, so final measurements should use direct API clients.
+- To add a provider, write a class with the same `call(system, user, json_schema)` method returning an `LLMResponse`, and pass it to `Planner`.
