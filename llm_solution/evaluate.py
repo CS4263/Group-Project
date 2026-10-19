@@ -1,0 +1,112 @@
+"""Run a workflow configuration over cases and score every result offline.
+
+This is the only module that reads the answer keys in output/.
+
+Example:
+    python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 1
+"""
+
+import argparse
+import json
+import statistics
+from pathlib import Path
+
+from .checker import check
+from .llm_client import ClaudeCLIClient
+from .schemas import REPO_ROOT, list_cases, load_answer, load_instance
+from .workflow import CONFIGS, Planner, is_infeasible_claim
+
+
+def parse_cases(spec: str | None) -> list[str]:
+    """'1-5,9' becomes case_001..case_005 and case_009. None means all cases."""
+    if not spec:
+        return list_cases()
+    numbers = []
+    for part in spec.split(","):
+        lo, _, hi = part.partition("-")
+        numbers.extend(range(int(lo), int(hi or lo) + 1))
+    return [f"case_{n:03d}" for n in numbers]
+
+
+def score(instance: dict, answer: dict, run: dict) -> dict:
+    """Offline evaluation, applied to every configuration including the baseline."""
+    returned = run["returned"]
+    if returned is None and run["abstain_reason"]:
+        outcome, verdict = "abstained", None
+    elif is_infeasible_claim(returned):
+        outcome, verdict = ("correct_infeasible" if not answer["solvable"] else "false_infeasible"), None
+    else:
+        verdict = check(instance, returned)
+        outcome = "valid" if verdict.valid else "invalid"
+    gap = None
+    if outcome == "valid" and answer["best_travel"]:
+        gap = (verdict.travel - answer["best_travel"]) / answer["best_travel"]
+    attempts_valid = sum(1 for a in run["attempts"] if a["parsed"] is not None and check(instance, a["parsed"]).valid)
+    return {
+        "outcome": outcome,
+        "travel": verdict.travel if verdict else None,
+        "best_travel": answer["best_travel"],
+        "gap": gap,
+        "violations": verdict.to_dict()["violations"] if verdict else [],
+        "attempts_valid": attempts_valid,
+    }
+
+
+def run_one(planner: Planner, case: str, repeat: int, out_dir: Path) -> dict:
+    path = out_dir / f"{case}_r{repeat}.json"
+    if path.exists():  # resume an interrupted run
+        return json.loads(path.read_text())
+    instance = load_instance(case)
+    run = planner.run(instance).to_dict()
+    record = {"case": case, "repeat": repeat, **run, "eval": score(instance, load_answer(case), run)}
+    path.write_text(json.dumps(record, indent=1))
+    print(f"{case} r{repeat}: {record['eval']['outcome']} calls={record['calls']} "
+          f"wall={record['wall_s']:.0f}s gap={record['eval']['gap']}", flush=True)
+    return record
+
+
+def summarise(records: list[dict]) -> dict:
+    n = len(records)
+    outcomes = [r["eval"]["outcome"] for r in records]
+    gaps = [r["eval"]["gap"] for r in records if r["eval"]["gap"] is not None]
+    valid_wall = [r.get("wall_s", r["latency_s"]) for r in records if r["eval"]["outcome"] == "valid"]
+    return {
+        "runs": n,
+        "outcomes": {o: outcomes.count(o) for o in sorted(set(outcomes))},
+        "valid_rate": outcomes.count("valid") / n if n else 0,
+        "median_gap": statistics.median(gaps) if gaps else None,
+        "mean_calls": sum(r["calls"] for r in records) / n if n else 0,
+        "median_wall_s": statistics.median(r.get("wall_s", r["latency_s"]) for r in records) if n else None,
+        "median_wall_valid_s": statistics.median(valid_wall) if valid_wall else None,
+        "total_call_s": sum(r["latency_s"] for r in records),
+        "input_tokens": sum(r["input_tokens"] for r in records),
+        "output_tokens": sum(r["output_tokens"] for r in records),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", required=True, choices=sorted(CONFIGS))
+    ap.add_argument("--cases", help="case numbers, e.g. 1-5,9 (default: all)")
+    ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"],
+                    help="reasoning effort (default: the model's default)")
+    ap.add_argument("--out", help="output directory (default: results/<config>_<model>[_<effort>])")
+    args = ap.parse_args()
+
+    name = f"{args.config}_{args.model}" + (f"_{args.effort}" if args.effort else "")
+    out_dir = Path(args.out) if args.out else REPO_ROOT / "results" / name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    planner = Planner(ClaudeCLIClient(args.model, args.effort), CONFIGS[args.config])
+    jobs = [(c, r) for c in parse_cases(args.cases) for r in range(args.repeats)]
+    # One call at a time: concurrent calls slow each other down and distort latency.
+    records = [run_one(planner, case, repeat, out_dir) for case, repeat in jobs]
+
+    summary = {"config": args.config, "model": args.model, "effort": args.effort, **summarise(records)}
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=1))
+    print(json.dumps(summary, indent=1))
+
+
+if __name__ == "__main__":
+    main()
