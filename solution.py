@@ -1,13 +1,13 @@
 import time
 
 INF = float("inf")
-TIME_LIMIT = 10  # seconds; past this, return the best plan so far
+TIME_LIMIT = 3600  # seconds; past this, return the best plan so far
 END = "END"  # domain value that closes the current day
 
 
 def solve(data: dict):
   problem = build_csp_representation(data)
-  best_travel, plan, optimal = search(problem)
+  plan, best_travel, optimal = search(problem)
   return {
     "id": data["id"],
     # None = unknown: timed out before finding any plan
@@ -19,155 +19,258 @@ def solve(data: dict):
 
 
 def build_csp_representation(data: dict) -> dict:
-  """Variables are the positions of the trip sequence: n POI visits plus
-  (days - 1) day breaks. Each position takes a POI id or END. Time windows,
-  ordering, max leg and min rest depend on the whole prefix, so search
-  checks them incrementally instead of through generic scope/rel pairs.
+  """Build the project-specific CSP representation.
+  Variables are the positions of the trip sequence: n POI visits plus
+  (days - 1) day breaks. Each position takes a POI id or END.
   """
   days = data["meta"]["days"]
   nodes = data["travel"]["nodes"]
-  idx = {node: i for i, node in enumerate(nodes)}  # hotel is 0
-  pois = [idx[p["id"]] for p in data["pois"]]
-  dur = [0] * len(nodes)
-  hours = [[None] * days for _ in nodes]
-  for p in data["pois"]:
-    dur[idx[p["id"]]] = p["duration"]
-    hours[idx[p["id"]]] = [(h["open"], h["close"]) if h else None for h in p["hours"]]
-  preds = {p: set() for p in pois}
+  hotel = nodes[0]
+  idx = {node: i for i, node in enumerate(nodes)}
+  T = data["travel"]["minutes"]
+  pois = {p["id"]: p for p in data["pois"]}
   cons = data["constraints"]
+  max_leg = cons["max_leg_travel"] if cons["max_leg_travel"] != None else INF
+  rest = cons["min_rest"]
+  variables = [i for i in range(len(pois) + days - 1)]
+  constraints = []
+  domain = list(pois) + [END]
+
+  def domain_values(var):
+    return domain
+
+  def _all_different(*values):
+    visited = set()
+    ends = 0
+    for i in values:
+      if i == None:
+        continue
+      if i == END:
+        ends += 1
+        if ends > days - 1:
+          return False
+      elif i in visited:
+        return False
+      else:
+        visited.add(i)
+    return True
+
+  def _ordering_constraint(before, after):
+    def rel(*values):
+      if after not in values:
+        return True
+      earlier = values[:values.index(after)]
+      return before in earlier or None in earlier
+    return rel
+
+  def _run_end(day, d, legs, split):
+    # with no waiting, each run of visits is fixed relative to its start s
+    runs = [day[:split], day[split:]] if split else [day]
+    t, i = 0, 0
+    for r, run in enumerate(runs):
+      off, lo, hi = 0, t + legs[i] + (rest if r else 0), INF
+      for k, p in enumerate(run):
+        if k:
+          off += pois[run[k - 1]]["duration"] + legs[i + k]
+        h = pois[p]["hours"][d]
+        lo = max(lo, h["open"] - off)
+        hi = min(hi, h["close"] - pois[p]["duration"] - off)
+      if lo > hi:
+        return None
+      t = lo + off + pois[run[-1]]["duration"]
+      i += len(run)
+    return t
+
+  def _day_end(day, d, closed):
+    # earliest time day d's last visit can end, or None if no timing works
+    if not day:
+      return 0
+    if any(pois[p]["hours"][d] == None for p in day):
+      return None
+    route = [hotel] + day + ([hotel] if closed else [])
+    legs = [T[idx[a]][idx[b]] for a, b in zip(route, route[1:])]
+    if any(leg > max_leg for leg in legs):
+      return None
+    if rest == None or len(day) < 2:
+      splits = [None]
+    elif closed:
+      splits = range(1, len(day))
+    else:
+      splits = [None, *range(1, len(day))]  # rest may still come later today
+    ends = [t for t in (_run_end(day, d, legs, s) for s in splits) if t != None]
+    if not ends or (closed and min(ends) + legs[-1] > 1440):
+      return None
+    return min(ends)
+
+  def _timing(*values):
+    full = None not in values
+    prefix = values if full else values[:values.index(None)]
+    plan = [[]]
+    for value in prefix:
+      if value == END:
+        plan.append([])
+      else:
+        plan[-1].append(value)
+    if len(plan) > days:
+      return False
+    # positions are filled in order, so earlier days were checked already
+    end = 0
+    for d in range(max(0, len(plan) - 2), len(plan)):
+      end = _day_end(plan[d], d, d < len(plan) - 1 or full)
+      if end == None:
+        return False
+    # every POI not placed yet must still fit today or open on a later day
+    d = len(plan) - 1
+    cur = plan[-1][-1] if plan[-1] else hotel
+    placed = set(prefix)
+    for p in pois:
+      if p in placed or any(pois[p]["hours"][d + 1:]):
+        continue
+      h = pois[p]["hours"][d]
+      if h == None or end + T[idx[cur]][idx[p]] + pois[p]["duration"] > h["close"]:
+        return False
+    return True
+
+  # populate constraints
+  constraints.append({"scope": tuple(variables), "rel": _all_different})
   for rule in cons["ordering"] or []:
-    preds[idx[rule["after"]]].add(idx[rule["before"]])
+    constraints.append({"scope": tuple(variables), "rel": _ordering_constraint(rule["before"], rule["after"])})
+  constraints.append({"scope": tuple(variables), "rel": _timing})
 
-  variables = list(range(len(pois) + days - 1))
-  domain = [p["id"] for p in data["pois"]] + [END]
+  def leg(a, b):
+    a = hotel if a in (None, END) else a
+    b = hotel if b in (None, END) else b
+    return T[idx[a]][idx[b]]
 
+  def getTravel(values):
+    total, cur = 0, END
+    for value in values:
+      if value == None:
+        return total
+      total += leg(cur, value)
+      cur = value
+    return total + leg(cur, END)
+
+  def getAnswer(values):
+    if values == None:
+      return None
+    res = [[]]
+    for var in variables:
+      if values[var] == END:
+        res.append([])
+      else:
+        res[-1].append(values[var])
+    return res
   return {
     "variables": variables,
-    "domain_values": lambda var: domain,
-    "constraints": cons,
-    "days": days,
-    "nodes": nodes,
-    "pois": pois,
-    "T": data["travel"]["minutes"],
-    "dur": dur,
-    "hours": hours,
-    "preds": preds,
-    "max_leg": cons["max_leg_travel"] if cons["max_leg_travel"] is not None else INF,
-    "rest": cons["min_rest"],
+    "domain_values": domain_values,
+    "constraints": constraints,
+    "leg": leg,
+    "getTravel": getTravel,
+    "getAnswer": getAnswer
   }
 
 
-def search(problem: dict, time_limit=TIME_LIMIT):
-  """Depth-first branch and bound over the positions of the sequence.
-
-  Timing per day: with no waiting, every visit in a run of consecutive
-  visits is fixed relative to the run's first start time s, so each run keeps
-  an interval [lo, hi] of feasible s. The rest block (if min_rest is on)
-  starts a new run; the earlier run is collapsed to its earliest finish,
-  which dominates any later choice.
-
-  Returns (best_travel, plan, optimal). plan is None when no valid plan was
+def search(problem: dict):
+  """Run backtracking search over the CSP with branch and bound on travel.
+  Returns (plan, best_travel, optimal). plan is None when no valid plan was
   found; optimal is False when the time limit stopped the search early.
   """
-  days, T, dur, hours = problem["days"], problem["T"], problem["dur"], problem["hours"]
-  pois, preds, nodes = problem["pois"], problem["preds"], problem["nodes"]
-  max_leg, rest = problem["max_leg"], problem["rest"]
-  deadline = time.monotonic() + time_limit
-
-  # Lower bound: every unvisited POI still needs one incoming and one outgoing
-  # leg. Only count legs q -> p that some day's windows allow.
-  def leg_ok(q, p):
-    if q == 0 or p == 0:
-      return True
-    return any(hq and hp and hq[0] + dur[q] + T[q][p] <= hp[1] - dur[p]
-               for hq, hp in zip(hours[q], hours[p]))
-  nodes_all = [0] + pois
-  min_in = {p: min((T[q][p] for q in nodes_all if q != p and leg_ok(q, p)), default=INF) for p in pois}
-  min_out = {p: min((T[p][q] for q in nodes_all if q != p and leg_ok(p, q)), default=INF) for p in pois}
-  min_home = min(T[p][0] for p in pois) if pois else 0
-  bit = {p: 1 << i for i, p in enumerate(pois)}
-
-  unvisited = set(pois)
-  plan = [[] for _ in range(days)]
+  variables = problem["variables"]
+  domain_values = problem["domain_values"]
+  domain = {}
+  constraints = problem["constraints"]
+  leg = problem["leg"]
+  getTravel = problem["getTravel"]
+  deadline = time.monotonic() + TIME_LIMIT
   best = [INF, None]
-  nodes_seen = [0]
-  # Dominance memo: same day, stop, visited set and rest state, with no less
-  # travel and no wider window of finish times, cannot do better.
-  # ponytail: unbounded memory (GBs on 3-day cases); the time limit caps it.
-  seen = {}
+  currGroups = {}
+  currSections = {}
+  currConstraints = {}
+  # precompute currGroups: assigning a position prunes every later position,
+  # and the timing check runs on the next one
+  for curr in variables:
+    currSections.update({ curr : {curr + 1} })
+    currGroups.update({ curr : set(variables[curr + 1:]) })
+  # precompute currConstraints
+  for curr in variables:
+    temp = []
+    for constraint in constraints:
+      if curr in constraint["scope"]:
+        temp.append(constraint)
+    currConstraints.update({ curr : temp })
 
-  def day_can_close(cur, lo, off, count, rest_used):
-    if cur == 0:
-      return True
-    return (T[cur][0] <= max_leg
-            and lo + off + dur[cur] + T[cur][0] <= 1440
-            and (rest is None or count < 2 or rest_used))
+  def is_consistent(variable, value, assignment):
+    assignment.update({variable: value})
+    for constraint in currConstraints[variable]:
+      scope = constraint["scope"]
+      rel = constraint["rel"]
+      if not rel(*(assignment.get(v) for v in scope)):
+        del assignment[variable]
+        return False
 
-  def dfs(d, cur, lo, hi, off, rest_used, count, travel, mask, b_in, b_out):
-    nodes_seen[0] += 1
-    if nodes_seen[0] % 10000 == 0 and time.monotonic() > deadline:
+    del assignment[variable]
+    return True
+
+  def select_unassigned_variables(assignment):
+    temp = []
+    for v in variables:
+      if v not in assignment:
+        temp.append(v)
+    return temp[0] # positions go in order: timing depends on the whole prefix
+
+  def forward_checking(curr, assignment):
+    curr_val = assignment[curr]
+    for var in currGroups[curr]:
+      if var not in assignment:
+        temp = []
+        for val in domain[var]:
+          if val == curr_val and val != END:
+            continue
+          if var in currSections[curr] and not is_consistent(var, val, assignment):
+            continue
+          temp.append(val)
+        if len(temp) == 0:
+          return False
+        domain[var] = temp
+    return True
+
+  def backtrack(assignment):
+    if time.monotonic() > deadline:
       raise TimeoutError
-    if cur:
-      lb = max(b_in + min_home, b_out + min_out[cur])
-    else:
-      lb = max(b_in, b_out)
-    if travel + lb >= best[0]:
+    travel = getTravel([assignment.get(v) for v in variables])
+    if travel >= best[0]:
       return
-    earliest_end = lo + off + dur[cur] if cur else 0
-
-    # Forward checking: each unvisited POI must still fit today or on a later day.
-    for p in unvisited:
-      h = hours[p][d]
-      if h and earliest_end + T[cur][p] + dur[p] <= h[1]:
-        continue
-      if not any(hours[p][d2] for d2 in range(d + 1, days)):
-        return
-
-    if not unvisited:
-      if day_can_close(cur, lo, off, count, rest_used) and travel + T[cur][0] < best[0]:
-        best[0] = travel + T[cur][0]
-        best[1] = [[nodes[i] for i in day] for day in plan]
+    if len(assignment) == len(variables):
+      best[:] = [travel, dict(assignment)]
       return
+    var = select_unassigned_variables(assignment)
+    prev = assignment.get(var - 1)
+    # nearest POI first, END last
+    for value in sorted(domain[var], key=lambda v: INF if v == END else leg(prev, v)):
+      if is_consistent(var, value, assignment):
+        assignment[var] = value
+        saved = {}
+        for v in domain:
+          saved[v] = list(domain[v])
+        if forward_checking(var, assignment):
+          backtrack(assignment)
+        domain.update(saved)
+        del assignment[var]
 
-    latest_end = hi + off + dur[cur] if cur else 0
-    entries = seen.setdefault((d, cur, mask, rest_used, min(count, 2)), [])
-    for t, e_lo, e_hi in entries:
-      if t <= travel and e_lo <= earliest_end and e_hi >= latest_end:
-        return
-    entries.append((travel, earliest_end, latest_end))
-
-    candidates = sorted(
-      (p for p in unvisited if hours[p][d] and preds[p].isdisjoint(unvisited)),
-      key=lambda p: T[cur][p])
-    for p in candidates:
-      leg = T[cur][p]
-      if leg > max_leg:
-        continue
-      open_, close = hours[p][d]
-      if cur == 0:
-        options = [(max(open_, leg), close - dur[p], 0, False)]
-      else:
-        off2 = off + dur[cur] + leg
-        options = [(max(lo, open_ - off2), min(hi, close - dur[p] - off2), off2, rest_used)]
-        if rest is not None and not rest_used:
-          options.append((max(open_, earliest_end + leg + rest), close - dur[p], 0, True))
-      unvisited.remove(p)
-      plan[d].append(p)
-      for lo2, hi2, off2, rest2 in options:
-        if lo2 <= hi2:
-          dfs(d, p, lo2, hi2, off2, rest2, count + 1, travel + leg,
-              mask | bit[p], b_in - min_in[p], b_out - min_out[p])
-      plan[d].pop()
-      unvisited.add(p)
-
-    # END: close today and start the next one.
-    if d < days - 1 and day_can_close(cur, lo, off, count, rest_used):
-      dfs(d + 1, 0, 0, INF, 0, False, 0, travel + (T[cur][0] if cur else 0),
-          mask, b_in, b_out)
+  # Ensure node consistency
+  for variable in variables:
+    temp = []
+    for val in domain_values(variable):
+      if is_consistent(variable, val, {}):
+        temp.append(val)
+    domain.update({ variable : temp })
 
   try:
-    dfs(0, 0, 0, INF, 0, False, 0, 0, 0, sum(min_in.values()), sum(min_out.values()))
+    backtrack({})
     optimal = True
   except TimeoutError:
     optimal = False
-  return best[0] if best[1] else None, best[1], optimal
+  if best[1] == None:
+    return None, None, optimal
+  return problem["getAnswer"](best[1]), best[0], optimal
