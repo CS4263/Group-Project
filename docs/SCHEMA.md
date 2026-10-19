@@ -2,15 +2,15 @@
 
 This file describes the format of the files in `input/` and `output/`.
 
-- `input/case_NNN.json` is the test case given to a solver.
-- `output/case_NNN.json` is the answer key for the case with the same number. Never show it to the LLM.
+- `input/case_NNN.json` and `input/impossible_NNN.json` are the test cases given to a solver.
+- `output/case_NNN.json` and `output/impossible_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
 
 ## Conventions
 
 - **Times** are integer **minutes since midnight** (`540` = 09:00). Every time falls within one day, from `0` (00:00) to `1440` (24:00).
 - **Days** are given by list position: index `0` is Day 1. Times are never pushed past 1440 to mean a later day.
 - **Travel times and durations** are integer minutes.
-- The `id` field inside each file still holds the original generator name, for example `T1_d1_n10_b008_dur60_a`. The case number comes from the file name.
+- The `id` field inside each `case_NNN` file still holds the original generator name, for example `T1_d1_n10_b008_dur60_a`. The case number comes from the file name. In `impossible_NNN` files, `id` is the file name.
 
 ---
 
@@ -110,7 +110,7 @@ Solvable:
 }
 ```
 
-Unsolvable (this format is defined, but no current case uses it):
+Unsolvable:
 
 ```json
 {
@@ -129,7 +129,7 @@ Unsolvable (this format is defined, but no current case uses it):
 |---|---|---|
 | `id` | string | Same as the input file's `id`. |
 | `solvable` | bool | Whether a valid plan exists. |
-| `infeasibility_type` | string or `null` | Why no plan exists: `order_vs_window`, `window_clash`, `day_capacity`, or `always_closed`. `null` if solvable. |
+| `infeasibility_type` | string or `null` | Why no plan exists: `order_vs_window`, `order_cycle`, `window_clash`, `day_capacity`, or `always_closed`. `null` if solvable. |
 | `planted_plan` | string[][] or `null` | One valid plan: a list of `meta.days` per-day routes in day order. Each route lists POI ids in visiting order, with the hotel implied at both ends. An empty day is `[]`. It proves the case is solvable but is **not necessarily optimal**. `null` if unsolvable. |
 | `best_travel` | int or `null` | Lowest valid total travel, summed over all days. Use it as the reference for optimality gaps. `null` if unsolvable. |
 | `conflict_pois` | string[] or `null` | The POIs that make the case unsolvable. `null` if solvable. |
@@ -146,6 +146,18 @@ Unsolvable (this format is defined, but no current case uses it):
 | `case_017`–`case_040` | T2 | 2 | 15 | 24 |
 | `case_041`–`case_072` | T3 | 3 | 24 | 32 |
 
-- All 72 cases are solvable. Unsolvable cases have not been built yet.
+- All 72 `case_NNN` cases are solvable.
 - Half the cases use 30-minute visits and half use 60-minute visits.
 - Levels a–d are all present in every tier.
+
+### Unsolvable cases
+
+Built by `scripts/make_impossible.py`; see [IMPOSSIBLE.md](IMPOSSIBLE.md) for the full table. Each one copies a solvable case and plants one conflict. The script asserts why the conflict cannot be satisfied.
+
+| Cases | Type | Planted conflict |
+|---|---|---|
+| `impossible_001`–`004` | `always_closed` | A POI is `null` on every day, or its window is shorter than its visit |
+| `impossible_005`–`008` | `window_clash` | Two POIs share one tight window, so neither visiting order fits |
+| `impossible_009`–`011` | `order_vs_window` | An ordering rule or chain that the windows or open days contradict |
+| `impossible_012` | `order_cycle` | `A before B` and `B before A` |
+| `impossible_013`–`016` | `day_capacity` | Travel is scaled up so visits plus the minimum travel exceed the days, or 6 × 60 min of visits must fit a 240-min window |
