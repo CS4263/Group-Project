@@ -1,0 +1,165 @@
+"""Workflow controller. Ordinary code decides which safeguards run and when to
+stop; the LLM alone decides the visiting order, schedule and rest placement."""
+
+import json
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+
+from . import prompts
+from .checker import check
+from .parser import parse_response
+from .schemas import ITINERARY_SCHEMA, VERIFY_SCHEMA, planner_view
+
+MAX_ROUNDS = 5  # cap on checker feedback retries, and on self-verification rounds
+
+
+@dataclass(frozen=True)
+class Config:
+    structured: bool = False     # schema-constrained output
+    checker: str = "off"         # "off", "reject" (withhold invalid), "retry" (feedback, then withhold)
+    self_verify: bool = False    # LLM checks and revises its own itinerary
+    samples: int = 1             # independent generations; above 1, a majority must agree on the routes
+
+
+CONFIGS = {
+    "baseline": Config(),
+    "schema": Config(structured=True),
+    "checker_reject": Config(checker="reject"),
+    "checker_retry": Config(checker="retry"),
+    "self_verify": Config(self_verify=True),
+    "self_consistency": Config(samples=5),
+    "schema_retry": Config(structured=True, checker="retry"),
+    "schema_retry_consistency": Config(structured=True, checker="retry", samples=5),
+    "all": Config(structured=True, checker="retry", self_verify=True, samples=5),
+}
+
+
+@dataclass
+class WorkflowResult:
+    returned: dict | None = None      # what the planner hands to the user
+    abstain_reason: str | None = None
+    attempts: list[dict] = field(default_factory=list)
+    wall_s: float = 0.0               # what the user waits, end to end
+
+    def to_dict(self) -> dict:
+        return {
+            "returned": self.returned,
+            "abstain_reason": self.abstain_reason,
+            "calls": len(self.attempts),
+            "wall_s": self.wall_s,
+            "latency_s": sum(a["response"]["latency_s"] for a in self.attempts),  # summed over calls
+            "input_tokens": sum(a["response"]["input_tokens"] for a in self.attempts),
+            "output_tokens": sum(a["response"]["output_tokens"] for a in self.attempts),
+            "attempts": self.attempts,
+        }
+
+
+def is_plan(obj) -> bool:
+    return isinstance(obj, dict) and obj.get("status") == "plan"
+
+
+def is_infeasible_claim(obj) -> bool:
+    return isinstance(obj, dict) and obj.get("status") == "infeasible"
+
+
+def route_key(obj):
+    """What independent samples must agree on: the per-day visiting order."""
+    if is_infeasible_claim(obj):
+        return ("infeasible",)
+    if is_plan(obj) and isinstance(obj.get("days"), list):
+        try:
+            return tuple(tuple(s["poi"] for s in day["stops"]) for day in obj["days"])
+        except (TypeError, KeyError):
+            return None
+    return None
+
+
+class Planner:
+    def __init__(self, client, config: Config):
+        self.client = client
+        self.config = config
+
+    def ask(self, attempts: list[dict], role: str, sample: int, user: str, schema: dict):
+        response = self.client.call(prompts.SYSTEM, user, schema if self.config.structured else None)
+        obj, error = (None, f"Model call failed: {response.error}") if response.error \
+            else parse_response(response.text, response.structured)
+        attempts.append({"role": role, "sample": sample, "prompt_version": prompts.PROMPT_VERSION,
+                                "response": response.to_dict(), "parsed": obj, "parse_error": error})
+        return obj, error, response.text
+
+    def generate(self, instance: dict, sample: int):
+        """One independent generation, with the per-sample safeguards applied.
+        Returns the final candidate and this sample's attempts."""
+        structured = self.config.structured
+        attempts = []
+        obj, error, text = self.ask(attempts, "plan", sample, prompts.plan_prompt(instance, structured), ITINERARY_SCHEMA)
+
+        if self.config.self_verify:
+            for _ in range(MAX_ROUNDS):
+                if obj is None:
+                    break
+                review, _, _ = self.ask(attempts, "verify", sample,
+                                        prompts.verify_prompt(instance, json.dumps(obj), structured), VERIFY_SCHEMA)
+                if review is None or review.get("verdict") == "correct" or not isinstance(review.get("revised"), dict):
+                    break
+                obj = review["revised"]
+
+        if self.config.checker == "retry":
+            for _ in range(MAX_ROUNDS):
+                if is_infeasible_claim(obj):
+                    break  # the checker cannot verify an infeasibility claim
+                if obj is None:
+                    feedback = [error]
+                else:
+                    verdict = check(instance, obj)
+                    attempts[-1]["runtime_check"] = verdict.to_dict()
+                    if verdict.valid:
+                        break
+                    feedback = [v.message for v in verdict.violations]
+                previous = json.dumps(obj) if obj is not None else text[-4000:]
+                obj, error, text = self.ask(attempts, "feedback", sample,
+                                            prompts.feedback_prompt(instance, previous, feedback, structured),
+                                            ITINERARY_SCHEMA)
+        return obj, attempts
+
+    def run(self, instance: dict) -> WorkflowResult:
+        start = time.monotonic()
+        result = self.decide(instance)
+        result.wall_s = time.monotonic() - start
+        return result
+
+    def decide(self, instance: dict) -> WorkflowResult:
+        view = planner_view(instance)
+        result = WorkflowResult()
+        # Samples run one after another: concurrent calls slow each other down.
+        samples = [self.generate(view, k) for k in range(self.config.samples)]
+        candidates = [obj for obj, _ in samples]
+        result.attempts = [a for _, attempts in samples for a in attempts]
+        uses_checker = self.config.checker != "off"
+
+        if self.config.samples > 1:
+            keys = [route_key(c) for c in candidates]
+            counts = Counter(k for k in keys if k is not None)
+            top = counts.most_common(1)
+            if not top or top[0][1] < self.config.samples // 2 + 1:
+                result.abstain_reason = "no_agreement"
+                return result
+            group = [c for c, k in zip(candidates, keys) if k == top[0][0]]
+            # Among agreeing samples, take the first one the checker accepts if the checker is on,
+            # otherwise the first one.
+            chosen = group[0]
+            if uses_checker:
+                chosen = next((c for c in group if is_infeasible_claim(c) or check(instance, c).valid), group[0])
+        else:
+            chosen = candidates[0]
+
+        if chosen is None:
+            if uses_checker:
+                result.abstain_reason = "unparseable"
+            return result
+        if uses_checker and not (is_infeasible_claim(chosen) or check(instance, chosen).valid):
+            result.abstain_reason = "checker_rejected"
+            return result
+        result.returned = chosen
+        return result
