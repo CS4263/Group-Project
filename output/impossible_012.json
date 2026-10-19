@@ -1,0 +1,11 @@
+{
+  "id": "impossible_012",
+  "solvable": false,
+  "infeasibility_type": "order_cycle",
+  "planted_plan": null,
+  "best_travel": null,
+  "conflict_pois": [
+    "P2",
+    "P3"
+  ]
+}
