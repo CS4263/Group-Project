@@ -58,8 +58,10 @@ Prompt variants, Sonnet at low effort, `schema_retry`:
 | | `v2` | 2 valid, 1 false infeasible | 3.3%, 3.3% | 497s to 1499s |
 | | `v3` | cancelled, no answer after about 25 minutes | | |
 | | code times | 2 false infeasible | | 424s, 953s |
+| | `v4` | 2 of 2 valid | 0.3%, 5.0% | 553s, 662s |
 | case_052 (3 days, 24 POIs, all constraints) | `v2` | 2 of 2 valid | 15.2%, 30.7% | 248s, 678s |
 | | `v4` | 2 of 2 valid | 28.4%, 29.8% | 150s, 171s |
+| | `v4` with one improvement round | 2 of 2 valid | 15.2%, 35.7% | 124s, 357s |
 
 The CSP solver takes about 1s on most cases and 800+s on case_052.
 
@@ -69,15 +71,16 @@ The CSP solver takes about 1s on most cases and 800+s on case_052.
 2. **Small cases are solved quickly by every Claude setting.** The 3-day, 24-POI cases are the bottleneck.
 3. **False infeasibility is the main failure on large cases.** Sonnet at low effort, prompts `v1` to `v3` and code times, falsely claimed infeasibility in 5 of 8 finished case_072 runs. The checker cannot catch this, because it only verifies plans.
 4. **Prompt layout and the worked example (`v2`) helped a little,** but not clearly beyond noise. The planning approach (`v3`) made the large case slower. Moving the time arithmetic into code (code times) did not reduce tokens and still gave false infeasibility.
-5. **`v4` is the most promising so far.** On case_052 it returned valid plans in 150s and 171s with about 20k tokens, under a quarter of the CSP's 800+s. Its gaps are high, at about 29%.
+5. **`v4` fixed false infeasibility.** Across case_052 and case_072 it returned 4 valid plans in 4 runs, each accepted by the checker on the first call. On case_052 it took 150s and 171s, under a quarter of the CSP's 800+s. Its gaps on case_052 are high, at about 29%; on case_072 they were 0.3% and 5.0%, but it took 553s and 662s there.
 6. **DeepSeek Flash wrote 4 to 7 times more tokens** than the Claude models and wrongly declared case_072 infeasible after about 12 minutes. It was dropped.
 7. **Effort is applied correctly.** At `max`, a case_016 call was still thinking after 10 minutes; at `low` it took 25s.
 8. **No hidden retries.** Every recorded Claude call used exactly 2 CLI turns.
+9. **The improvement round as written does nothing.** In both case_052 runs the model returned the same itinerary in 7s to 8s with about 900 tokens, taking the prompt's offer to "return the same itinerary". The gaps of 15.2% and 35.7% come entirely from the first call, which varies widely between runs.
 
-### In progress
+### Next
 
-- `v4` on case_072, to check whether the new infeasibility rule fixes false infeasibility there.
-- `v4` with one improvement round (`schema_retry_improve`) on case_052, to see whether the gap of about 29% narrows and at what cost in time.
+- Rework the improvement round so it cannot simply return the same plan, for example by requiring a different itinerary (the workflow already keeps the better of the two) and showing the plan's own travel per day and its longest legs.
+- Consider running the improvement call at a higher effort than the first plan.
 
 ### Open questions
 
