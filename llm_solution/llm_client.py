@@ -28,6 +28,7 @@ class LLMResponse:
     input_tokens: int
     output_tokens: int
     error: str | None = None
+    turns: int | None = None  # claude CLI turns; above 2 means hidden structured output retries
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -79,6 +80,7 @@ class ClaudeCLIClient:
             input_tokens=usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
             + usage.get("cache_read_input_tokens", 0),
             output_tokens=usage.get("output_tokens", 0),
+            turns=out.get("num_turns"),
         )
 
 

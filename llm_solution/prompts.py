@@ -5,6 +5,9 @@ Prompt versions:
 - v2: v1 with the instance laid out for reading (labelled travel rows, each
   POI's latest start per day) and one solved example.
 - v3: v2 plus a planning approach described in words.
+- v4: v2 with the infeasibility rule rewritten, so the model claims
+  infeasibility only with a specific contradiction and otherwise returns its
+  best complete itinerary.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -15,7 +18,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -30,6 +33,11 @@ Rules (all times are integer minutes since midnight, 540 = 09:00):
 9. constraints.min_rest: on each day with 2 or more visits, take exactly one rest block of at least this many minutes, starting the moment a visit ends and finishing before travelling to the next visit of that day. Never after the last visit of a day. null means off, and then no rest block is allowed.
 10. Objective: among valid itineraries, minimise total travel minutes summed over all days.
 If no valid itinerary exists, say so instead of returning an invalid one."""
+
+INFEASIBLE_RULE = "If no valid itinerary exists, say so instead of returning an invalid one."
+
+STRICT_INFEASIBLE_RULE = """\
+Answer "infeasible" only if you can name a specific contradiction, such as ordering rules that form a cycle, or POIs whose windows, durations and travel times cannot all fit into the days they are open. Not having found a plan yet is not a contradiction: try other day assignments and orders, and if you still have no valid itinerary, return your best complete itinerary instead."""
 
 FORMAT = """\
 Output format: a single JSON object.
@@ -144,9 +152,10 @@ def render(instance: dict, version: str) -> str:
 
 
 def system_prompt(version: str, code_times: bool) -> str:
+    rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version == "v4" else RULES
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
-            f"Do not write code.\n\n{RULES}\n\n{output_format}")
+            f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER

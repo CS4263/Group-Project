@@ -136,3 +136,10 @@ def test_call_failure_stops_run_without_saving(tmp_path):
     with pytest.raises(CallFailed):
         run_one(planner, "case_001", 0, tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_v4_is_v2_with_only_the_infeasibility_rule_changed():
+    v2, v4 = prompts.system_prompt("v2", False), prompts.system_prompt("v4", False)
+    assert prompts.INFEASIBLE_RULE in v2 and prompts.INFEASIBLE_RULE not in v4
+    assert v4 == v2.replace(prompts.INFEASIBLE_RULE, prompts.STRICT_INFEASIBLE_RULE)
+    assert prompts.render(INSTANCE, "v4") == prompts.render(INSTANCE, "v2")
