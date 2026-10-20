@@ -51,11 +51,13 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `schema_retry` | yes | feedback | no | 1 |
 | `schema_retry_consistency` | yes | feedback | no | 5 |
 | `all` | yes | feedback | up to 5 rounds | 5 |
+| `schema_retry_improve` | yes | feedback, then one improvement round | no | 1 |
 
 Safeguard semantics:
 
 - **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
 - **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
+- **Improvement round** sends a valid itinerary back with its own travel total (worked out by the checker) and asks for a valid one with less travel. The shorter one is kept only if the checker accepts it. The optimum from the answer key is never shown.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 
@@ -72,6 +74,7 @@ Safeguard semantics:
 | `--prompt v1` (default) | Rules, output format, and the instance as JSON |
 | `--prompt v2` | The instance laid out for reading (labelled travel rows, each POI's latest start per day) and one solved example |
 | `--prompt v3` | `v2` plus a planning approach described in words |
+| `--prompt v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete itinerary |
 | `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
 
 The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.

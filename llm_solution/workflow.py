@@ -23,6 +23,7 @@ class Config:
     samples: int = 1             # independent generations; above 1, a majority must agree on the routes
     prompt: str = "v1"           # prompt version, see prompts.py
     code_times: bool = False     # LLM picks order, departure and rest length; code fills in times
+    improve_rounds: int = 0      # after a valid plan, ask the LLM for one with less travel (needs the checker)
 
 
 CONFIGS = {
@@ -35,6 +36,7 @@ CONFIGS = {
     "schema_retry": Config(structured=True, checker="retry"),
     "schema_retry_consistency": Config(structured=True, checker="retry", samples=5),
     "all": Config(structured=True, checker="retry", self_verify=True, samples=5),
+    "schema_retry_improve": Config(structured=True, checker="retry", improve_rounds=1),
 }
 
 
@@ -140,6 +142,19 @@ class Planner:
                 previous = json.dumps(obj) if obj is not None else text[-4000:]
                 obj, error, text = self.ask(instance, attempts, "feedback", sample,
                                             prompts.feedback_prompt(instance, version, previous, feedback, structured))
+
+        if self.config.improve_rounds and is_plan(obj):
+            best = check(instance, obj)
+            # Only the plan's own travel total is fed back; the optimum stays in the answer key.
+            for _ in range(self.config.improve_rounds if best.valid else 0):
+                candidate, _, _ = self.ask(instance, attempts, "improve", sample,
+                                           prompts.improve_prompt(instance, version, json.dumps(obj), best.travel, structured))
+                if candidate is None:
+                    continue
+                verdict = check(instance, candidate)
+                attempts[-1]["runtime_check"] = verdict.to_dict()
+                if verdict.valid and verdict.travel < best.travel:
+                    obj, best = candidate, verdict
         return obj, attempts
 
     def run(self, instance: dict) -> WorkflowResult:

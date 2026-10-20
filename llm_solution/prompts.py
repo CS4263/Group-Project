@@ -186,6 +186,14 @@ def feedback_prompt(instance: dict, version: str, previous_text: str, violations
             f"Produce a corrected, complete itinerary. {answer_tail(structured)}")
 
 
+def improve_prompt(instance: dict, version: str, plan_text: str, travel: int, structured: bool) -> str:
+    return (f"{render(instance, version)}\n\n"
+            f"Your itinerary below is valid and uses {travel} travel minutes in total:\n{plan_text}\n\n"
+            "Find a different valid itinerary with less total travel. Consider moving POIs between days and "
+            "reordering stops to shorten legs, while keeping every rule. If you cannot find one with less travel, "
+            f"return the same itinerary. {answer_tail(structured)}")
+
+
 VERIFY_FORMAT = """\
 Output format: a single JSON object.
 {

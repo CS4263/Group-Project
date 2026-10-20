@@ -143,3 +143,28 @@ def test_v4_is_v2_with_only_the_infeasibility_rule_changed():
     assert prompts.INFEASIBLE_RULE in v2 and prompts.INFEASIBLE_RULE not in v4
     assert v4 == v2.replace(prompts.INFEASIBLE_RULE, prompts.STRICT_INFEASIBLE_RULE)
     assert prompts.render(INSTANCE, "v4") == prompts.render(INSTANCE, "v2")
+
+
+# Valid but longer than VALID: P1 moves to Day 2 (travel 145 against 120).
+WORSE = {
+    "status": "plan",
+    "days": [
+        {"depart": 505, "stops": [{"poi": "P2", "start": 540, "end": 600}], "rest": None, "return": 635},
+        {"depart": 870,
+         "stops": [{"poi": "P1", "start": 890, "end": 950}, {"poi": "P3", "start": 1040, "end": 1100}],
+         "rest": {"after": "P1", "start": 950, "end": 1010}, "return": 1125},
+    ],
+    "reason": None,
+    "conflict_pois": None,
+}
+
+
+def test_improve_keeps_a_shorter_valid_plan():
+    result, client = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    assert result.returned == VALID
+    assert "uses 145 travel minutes" in client.prompts[1]
+
+
+def test_improve_keeps_original_when_revision_is_invalid():
+    result, _ = run("schema_retry_improve", [reply(WORSE), reply(BROKEN)])
+    assert result.returned == WORSE
