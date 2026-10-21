@@ -7,7 +7,7 @@ Code and usage: `llm_solution/README.md`.
 ### What exists
 
 - **Independent checker** (`llm_solution/checker.py`). Validates an itinerary against every rule in `docs/SCHEMA.md` and reports each violation precisely. It never proposes, repairs or searches. Covered by 22 tests.
-- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that asks the LLM for a valid plan with less travel.
+- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that shows the LLM its own plan's travel per day and longest legs and asks for a different valid plan with less travel. The shorter plan is kept only if the checker accepts it, and the optimum is never shown.
 - **Prompt versions** (`llm_solution/prompts.py`):
 
   | Version | Content |
@@ -20,14 +20,14 @@ Code and usage: `llm_solution/README.md`.
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 40 tests, none of which call a model.
+- **Tests.** 43 tests, none of which call a model.
 
 ### Test conditions
 
 - All model calls run one at a time. Concurrent calls slowed each other down and distorted latency.
-- Gap is `(plan travel - best_travel) / best_travel`, using `best_travel` from the answer key. How `best_travel` was obtained (proven optimum or best known) still needs confirming.
-- Results so far come from 1 to 3 repeats per setting, so small differences are within noise.
-- Every result below ran through the `claude -p` command, before the switch to the Claude API. Its latency includes a few seconds of CLI startup per call, so it is not directly comparable with API runs. These results are kept under `results/cli/`; API results go under `results/`.
+- Gap is `(plan travel - best_travel) / best_travel`, using `best_travel` from the answer key. How `best_travel` was obtained (proven optimum or best known) is being checked by rerunning the CSP over all 88 cases; that run is still going.
+- Tuning results come from 1 to 3 repeats per setting, so small differences are within noise.
+- The final results ran through the Claude API. Every tuning result ran through the `claude -p` command, before the switch to the Claude API. Its latency includes a few seconds of CLI startup per call, so it is not directly comparable with API runs. Those results are kept under `results/cli/`; API results go under `results/`.
 - A test run on case_001 through both clients (`v4`, Sonnet at low effort, `schema_retry`) returned a valid, optimal plan on the first call: 11s through the API and 10s through the CLI. The API run's answer came back as schema-enforced JSON.
 
 ### Results
@@ -67,6 +67,24 @@ Prompt variants, Sonnet at low effort, `schema_retry`:
 
 The CSP solver takes about 1s on most cases and 800+s on case_052.
 
+Reworked improvement round (`improve_v2`) on case_052, through the API, `v4`, Sonnet at low effort:
+
+| Run | First plan | After the improvement round | Extra time |
+|---|---|---|---|
+| 1 | 456 travel, 33.3% gap | 423 travel, 23.7% gap | 18s |
+| 2 | 432 travel, 26.3% gap | unchanged; the attempt was invalid (waiting) | 14s |
+
+### Final results
+
+Setup frozen before these runs: `schema_retry_improve`, prompt `v4`, `claude-sonnet-5-5` at low effort, through the API, 1 run per case. None of these cases were used for tuning.
+
+| Cases | Outcomes | Gaps of valid plans | Wall time | Cost |
+|---|---|---|---|---|
+| 30 untuned 3-day cases (case_041 to case_071, without case_052) | 28 valid, 2 false infeasible (case_062, case_064), 0 invalid | median 6.0%, max 20.7%; 2 at 0%, 12 within 5%, 13 from 5% to 15%, 3 above 15% | median 185s, range 64s to 441s | about $8.03 |
+| 16 impossible cases | 16 correct infeasible | | median 3s; 15 within 16s, one 155s | about $0.43 |
+
+Every valid plan was accepted by the checker on the first call. Cost uses Sonnet 5.5 prices of $2 per million input tokens and $10 per million output tokens.
+
 ### Findings
 
 1. **Latency follows output tokens, almost all of which is hidden thinking.** On case_072 the visible answer is about 1,200 characters while the model writes 27k to 203k tokens. Shortening the requested output does not help.
@@ -77,17 +95,19 @@ The CSP solver takes about 1s on most cases and 800+s on case_052.
 6. **DeepSeek Flash wrote 4 to 7 times more tokens** than the Claude models and wrongly declared case_072 infeasible after about 12 minutes. It was dropped.
 7. **Effort is applied correctly.** At `max`, a case_016 call was still thinking after 10 minutes; at `low` it took 25s.
 8. **No hidden retries.** Every recorded Claude call used exactly 2 CLI turns.
-9. **The improvement round as written does nothing.** In both case_052 runs the model returned the same itinerary in 7s to 8s with about 900 tokens, taking the prompt's offer to "return the same itinerary". The gaps of 15.2% and 35.7% come entirely from the first call, which varies widely between runs.
+9. **The first improvement round (`improve_v1`) did nothing.** In both case_052 runs the model returned the same itinerary in 7s to 8s with about 900 tokens, taking the prompt's offer to "return the same itinerary". The gaps of 15.2% and 35.7% come entirely from the first call, which varies widely between runs.
+10. **The reworked round (`improve_v2`) rarely helps.** It cut case_052 from 33.3% to 23.7% once, but across the 28 valid final plans it shortened only 2, by 1 and 4 minutes. 23 came back unchanged despite the prompt asking for a different plan, and 3 were invalid. It costs a median 12s per case, so it is cheap but almost no gain.
+11. **On untuned cases the frozen setup is reliable.** 28 of 30 valid with a median gap of 6.0% in about 3 minutes, and all 16 impossible cases were correctly identified, almost all within seconds.
+12. **False infeasibility is reduced, not gone.** On case_062 and case_064 the model claimed infeasibility on the first call with a detailed but wrong argument; on case_064 it even said its check was not exhaustive. Since the checker cannot test a claim, the workflow returns it unchanged.
 
 ### Next
 
-- Rework the improvement round so it cannot simply return the same plan, for example by requiring a different itinerary (the workflow already keeps the better of the two) and showing the plan's own travel per day and its longest legs.
-- Consider running the improvement call at a higher effort than the first plan.
+- Narrow the gap: try the improvement call at a higher effort than the first plan, or more than one improvement round.
+- Reduce false infeasibility: for example, ask the model once more for a complete plan whenever it claims infeasibility, and only accept the claim if it repeats it.
+- Run the hill-climbing baseline on the same 30 cases for a direct comparison.
 
 ### Open questions
 
-- How was `best_travel` obtained for the 24-POI cases: proven optimal, or best known?
+- How was `best_travel` obtained for the 24-POI cases: proven optimal, or best known? The CSP rerun will answer this.
 - What are the hill-climbing gap and time on case_052? The thesis needs the LLM to match them.
 - What wait limit, in seconds, counts as acceptable to a user?
-- `evaluate.py` does not yet run the 16 `impossible_NNN` cases, which are needed to measure correct infeasibility claims.
-- Prompts are being tuned on case_052 and case_072, so final numbers should be reported on the other 3-day cases with the prompt frozen.
