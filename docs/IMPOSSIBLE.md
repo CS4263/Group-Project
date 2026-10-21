@@ -41,3 +41,192 @@ The **CSP check** column shows the result from `solution.py` with its 60 s limit
 - In `day_capacity` cases that scale travel, every time window is widened to the full day. This makes travel the only cause.
 - The rules planted in `order_*` cases are added after the base case's existing ordering rules.
 - `order_cycle` is a new `infeasibility_type`. It covers the proposal's "contradictory ordering rules".
+
+## Timetables
+
+Legend: `░` open window · `·` closed · `█` visit · `─` travel · `✗` past closing time. Each `try` row is the earliest that order can possibly run.
+
+### impossible_001 · `always_closed` · 1 day(s), 10 POIs
+
+P1 is closed on every day, so it can never be visited.
+
+| POI | Day 1 |
+|---|---|
+| P1 | closed |
+
+### impossible_002 · `always_closed` · 2 day(s), 15 POIs
+
+P1 is closed on every day, so it can never be visited.
+
+| POI | Day 1 | Day 2 |
+|---|---|---|
+| P1 | closed | closed |
+
+### impossible_003 · `always_closed` · 3 day(s), 24 POIs
+
+P1's window is 20 min, but its visit lasts 30 min. The visit runs past closing time even if it starts the moment P1 opens.
+
+```
+Day 1, 2, 3 (identical)
+                09:00       10:00       11:00
+P1 open         ············░░░░····················
+P1 visit                    ████✗✗
+                (1 char = 5 min)
+```
+
+### impossible_004 · `always_closed` · 1 day(s), 15 POIs
+
+P1's window is 20 min, but its visit lasts 30 min. The visit runs past closing time even if it starts the moment P1 opens.
+
+```
+Day 1
+                09:00       10:00       11:00
+P1 open         ············░░░░····················
+P1 visit                    ████✗✗
+                (1 char = 5 min)
+```
+
+### impossible_005 · `window_clash` · 1 day(s), 10 POIs
+
+Both POIs share the window 10:00–10:30. Whichever goes first, the second visit ends after closing: 57 min late for P1→P2, 57 min late for P2→P1.
+
+```
+Day 1
+                09:00       10:00       11:00       12:00
+P1 open         ············░░░░░░······························
+P2 open         ············░░░░░░······························
+try P1→P2                   ██████──────✗✗✗✗✗✗
+try P2→P1                   ██████──────✗✗✗✗✗✗
+                (1 char = 5 min)
+```
+
+### impossible_006 · `window_clash` · 2 day(s), 15 POIs
+
+Both POIs share the window 12:00–13:00. Whichever goes first, the second visit ends after closing: 84 min late for P1→P2, 84 min late for P2→P1.
+
+```
+Day 2; closed on the other days
+                11:00       12:00       13:00       14:00       15:00
+P1 open         ············░░░░░░░░░░░░····································
+P2 open         ············░░░░░░░░░░░░····································
+try P1→P2                   ████████████─────✗✗✗✗✗✗✗✗✗✗✗✗
+try P2→P1                   ████████████─────✗✗✗✗✗✗✗✗✗✗✗✗
+                (1 char = 5 min)
+```
+
+### impossible_007 · `window_clash` · 3 day(s), 24 POIs
+
+Both POIs share the window 15:00–16:00. Whichever goes first, the second visit ends after closing: 25 min late for P1→P2, 25 min late for P2→P1.
+
+```
+Day 3; closed on the other days
+                14:00       15:00       16:00       17:00
+P1 open         ············░░░░░░░░░░░░························
+P2 open         ············░░░░░░░░░░░░························
+try P1→P2                   ██████─────█✗✗✗✗✗
+try P2→P1                   ██████─────█✗✗✗✗✗
+                (1 char = 5 min)
+```
+
+### impossible_008 · `window_clash` · 3 day(s), 24 POIs
+
+Both POIs share the window 11:00–12:00. Whichever goes first, the second visit ends after closing: 69 min late for P1→P2, 69 min late for P2→P1.
+
+```
+Day 1, 2, 3 (identical)
+                10:00       11:00       12:00       13:00       14:00
+P1 open         ············░░░░░░░░░░░░····································
+P2 open         ············░░░░░░░░░░░░····································
+try P1→P2                   ████████████──✗✗✗✗✗✗✗✗✗✗✗✗
+try P2→P1                   ████████████──✗✗✗✗✗✗✗✗✗✗✗✗
+                (1 char = 5 min)
+```
+
+### impossible_009 · `order_vs_window` · 1 day(s), 10 POIs
+
+Rule `P1 before P2`. P1 can't finish before 16:00, but P2 has to start by 10:40.
+
+```
+                09:00 10:00 11:00 12:00 13:00 14:00 15:00 16:00 17:00 18:00
+P1 open         ····································░░░░░░░░░░··············
+P2 open         ······░░░░░░░░░░············································
+try P1→P2                                           ██████──✗✗✗✗✗✗
+                (1 char = 10 min)
+```
+
+### impossible_010 · `order_vs_window` · 2 day(s), 15 POIs
+
+Rule `P2 before P3`. P2 must come first but opens no earlier than day 2, while P3 must come last but is open no later than day 1.
+
+| POI | Day 1 | Day 2 |
+|---|---|---|
+| P2 (1st) | closed | 10:00–24:00 |
+| P3 (2nd) | 10:00–24:00 | closed |
+
+### impossible_011 · `order_vs_window` · 3 day(s), 24 POIs
+
+Rules `P1 before P2`, `P2 before P3`. P1 must come first but opens no earlier than day 3, while P3 must come last but is open no later than day 1.
+
+| POI | Day 1 | Day 2 | Day 3 |
+|---|---|---|---|
+| P1 (1st) | closed | closed | 10:00–24:00 |
+| P2 (2nd) | 07:25–15:25 | closed | 07:25–15:25 |
+| P3 (3rd) | 10:00–24:00 | closed | closed |
+
+### impossible_012 · `order_cycle` · 2 day(s), 15 POIs
+
+Rules `P2 before P3`, `P3 before P2` contradict each other. Neither POI can come first, whatever the windows are.
+
+```
+P2 ──▶ P3 ──▶ P2   (before ──▶ after)
+```
+
+### impossible_013 · `day_capacity` · 1 day(s), 15 POIs
+
+Every POI is open all day, but each one still needs a leg to reach it. Even taking each POI's cheapest incoming leg, visits plus travel come to more than the whole trip.
+
+```
+available       ████████████████████████████████████████████████      1440 min (1 × 24 h)
+visits          ███████████████                                        450 min
+min travel      ███████████████████████████████████                   1056 min
+needed          ██████████████████████████████████████████████████    1506 min ✗ 66 min over
+```
+
+### impossible_014 · `day_capacity` · 1 day(s), 15 POIs
+
+Every POI is open all day, but each one still needs a leg to reach it. Even taking each POI's cheapest incoming leg, visits plus travel come to more than the whole trip.
+
+```
+available       ████████████████████████████████████████████████      1440 min (1 × 24 h)
+visits          ██████████████████████████████                         900 min
+min travel      ████████████████████                                   588 min
+needed          ██████████████████████████████████████████████████    1488 min ✗ 48 min over
+```
+
+### impossible_015 · `day_capacity` · 2 day(s), 15 POIs
+
+6 POIs are open only 08:00–12:00 on one day (240 min). Back to back with zero travel, the visits still need 360 min.
+
+```
+Day 1; closed on the other days
+                07:00 08:00 09:00 10:00 11:00 12:00 13:00 14:00
+all 6 open      ······░░░░░░░░░░░░░░░░░░░░░░░░··················
+P1 visit              ██████
+P2 visit                    ██████
+P3 visit                          ██████
+P4 visit                                ██████
+P5 visit                                      ✗✗✗✗✗✗
+P6 visit                                            ✗✗✗✗✗✗
+                (1 char = 10 min)
+```
+
+### impossible_016 · `day_capacity` · 3 day(s), 24 POIs
+
+Every POI is open all day, but each one still needs a leg to reach it. Even taking each POI's cheapest incoming leg, visits plus travel come to more than the whole trip.
+
+```
+available       ████████████████████████████████████████████████      4320 min (3 × 24 h)
+visits          ████████                                               720 min
+min travel      ██████████████████████████████████████████            3760 min
+needed          ██████████████████████████████████████████████████    4480 min ✗ 160 min over
+```
