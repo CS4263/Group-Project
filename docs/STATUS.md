@@ -25,7 +25,8 @@ Code and usage: `llm_solution/README.md`.
 ### Test conditions
 
 - All model calls run one at a time. Concurrent calls slowed each other down and distorted latency.
-- Gap is `(plan travel - best_travel) / best_travel`, using `best_travel` from the answer key. How `best_travel` was obtained (proven optimum or best known) is being checked by rerunning the CSP over all 88 cases; that run is still going.
+- A plan is judged only by the checker: it is valid when every constraint is met. It is never compared with `planted_plan` in the answer key, because a case can have more than one optimal route.
+- Gap is `(plan travel - best_travel) / best_travel`, comparing only the total travel with `best_travel` from the answer key.
 - Tuning results come from 1 to 3 repeats per setting, so small differences are within noise.
 - The final results ran through the Claude API. Every tuning result ran through the `claude -p` command, before the switch to the Claude API. Its latency includes a few seconds of CLI startup per call, so it is not directly comparable with API runs. Those results are kept under `results/cli/`; API results go under `results/`.
 - A test run on case_001 through both clients (`v4`, Sonnet at low effort, `schema_retry`) returned a valid, optimal plan on the first call: 11s through the API and 10s through the CLI. The API run's answer came back as schema-enforced JSON.
@@ -108,6 +109,5 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 
 ### Open questions
 
-- How was `best_travel` obtained for the 24-POI cases: proven optimal, or best known? The CSP rerun will answer this.
 - What are the hill-climbing gap and time on case_052? The thesis needs the LLM to match them.
 - What wait limit, in seconds, counts as acceptable to a user?

@@ -106,6 +106,8 @@ Each case and repeat is saved to `results/<config>_<model>[_<effort>]/case_NNN_r
 
 Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries.
 
+A returned itinerary is never compared with `planted_plan` in the answer key, because a case can have more than one optimal route. It counts as valid when the checker finds every constraint met, and only its total travel is compared with `best_travel`. A negative gap would mean the plan beats `best_travel`.
+
 A call that produces no model output (a spend limit, a network or API error) is not a planner result. The run stops with `call_failed` and saves nothing for that case, so rerunning the same command resumes from it. Timeouts and outputs cut off at the token limit are model outcomes and are recorded.
 
 ## Notes for API runs
