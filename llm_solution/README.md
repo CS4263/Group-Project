@@ -1,0 +1,116 @@
+# LLM Solution
+
+The LLM planner (Solution B in `Project-Proposal.md`) and the independent checker.
+
+The LLM writes the full itinerary itself: visiting order, day assignment, every time, and rest placement. Application code only checks and scores what it returns. No code here builds, searches for, or repairs an itinerary.
+
+## Layout
+
+| File | Responsibility |
+|---|---|
+| `schemas.py` | Loads instances and answer keys, defines the itinerary format and the JSON Schemas for structured output |
+| `checker.py` | Validates a supplied itinerary against `docs/SCHEMA.md` and reports each violation precisely |
+| `prompts.py` | Planning, feedback and self-verification prompts, in versions `v1`, `v2`, `v3` |
+| `timing.py` | For the code times option, fills in visit times from the LLM's order, departure and rest length |
+| `parser.py` | Pulls the JSON itinerary out of a response and rejects responses that contain code |
+| `llm_client.py` | Model calls; `AnthropicClient` calls the Claude API, `ClaudeCLIClient` runs the local `claude -p` command, `DeepSeekClient` calls the DeepSeek API |
+| `workflow.py` | Applies the selected safeguards with bounded retries and decides return or withhold |
+| `evaluate.py` | Runs a configuration over cases and scores every result against the answer keys |
+
+## Itinerary format
+
+The LLM must return explicit times, so the checker never has to choose a departure time or rest position itself.
+
+```json
+{
+  "status": "plan",
+  "days": [
+    {"depart": 505,
+     "stops": [{"poi": "P2", "start": 540, "end": 600}, {"poi": "P1", "start": 675, "end": 735}],
+     "rest": {"after": "P2", "start": 600, "end": 660},
+     "return": 755},
+    {"depart": 935, "stops": [{"poi": "P3", "start": 960, "end": 1020}], "rest": null, "return": 1045}
+  ],
+  "reason": null,
+  "conflict_pois": null
+}
+```
+
+To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason` and `conflict_pois`.
+
+## Configurations
+
+| Name | Structured output | Checker | Self verification | Samples |
+|---|---|---|---|---|
+| `baseline` | no | off | no | 1 |
+| `schema` | yes | off | no | 1 |
+| `checker_reject` | no | withhold invalid | no | 1 |
+| `checker_retry` | no | feedback, up to 5 retries, then withhold | no | 1 |
+| `self_verify` | no | off | up to 5 rounds | 1 |
+| `self_consistency` | no | off | no | 5 |
+| `schema_retry` | yes | feedback | no | 1 |
+| `schema_retry_consistency` | yes | feedback | no | 5 |
+| `all` | yes | feedback | up to 5 rounds | 5 |
+| `schema_retry_improve` | yes | feedback, then one improvement round | no | 1 |
+
+Safeguard semantics:
+
+- **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
+- **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
+- **Improvement round** sends a valid itinerary back with its own travel total, travel per day and five longest legs, all worked out from that itinerary, and asks for a different valid one with less travel. The shorter one is kept only if the checker accepts it, and the optimum from the answer key is never shown. Improvement attempts are tagged `+improve_v2`. The first wording (`improve_v1`) let the model return the same itinerary, and it always did.
+- **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
+- A withheld itinerary is an abstention, not a solved case.
+
+## Planner isolation
+
+- The generator `id` is removed before prompting, since it reveals tier and constraint level.
+- The model calls offer no tools, so the planner sees only the prompt and cannot read `output/` or run code. `ClaudeCLIClient` also disables MCP servers, settings, hooks and session history, and runs in an empty temporary directory.
+- Only `evaluate.py` reads `output/`.
+
+## Prompt versions and code times
+
+| Option | What the LLM sees or writes |
+|---|---|
+| `--prompt v1` (default) | Rules, output format, and the instance as JSON |
+| `--prompt v2` | The instance laid out for reading (labelled travel rows, each POI's latest start per day) and one solved example |
+| `--prompt v3` | `v2` plus a planning approach described in words |
+| `--prompt v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete itinerary |
+| `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
+
+The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.
+
+## Running
+
+Tests (no model calls):
+
+```bash
+python3 -m pytest llm_solution/tests
+```
+
+A run (Claude models use `CLAUDE_API_TOKEN` from the environment or `.env`):
+
+```bash
+python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
+python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
+python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
+python3 -m llm_solution.evaluate --config schema_retry --prompt v4 --impossible 1-16
+```
+
+`--impossible` runs the `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
+
+`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name calls the Claude API with `CLAUDE_API_TOKEN`; effort and the JSON Schema go in `output_config`, and responses are streamed with a 30 minute cap per call. With `--client cli`, Claude models run through the local `claude -p` command instead, which needs no API key; those results are saved under `results/cli/` because their latency includes CLI startup. Latency grows with output tokens, so effort is the main speed control.
+
+All model calls run one at a time, including self consistency samples, because concurrent calls slow each other down and distort latency. Do not run several evaluations at once. Each record keeps `wall_s` (what the user waits, end to end) and `latency_s` (summed over model calls).
+
+Each case and repeat is saved to `results/<config>_<model>[_<effort>]/case_NNN_rN.json`, holding every attempt with its prompt version, response text, token counts and latency, plus the offline score. Reruns skip saved results, so an interrupted run can be resumed. `summary.json` holds the aggregate.
+
+Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries.
+
+A returned itinerary is never compared with `planted_plan` in the answer key, because a case can have more than one optimal route. It counts as valid when the checker finds every constraint met, and only its total travel is compared with `best_travel`. A negative gap would mean the plan beats `best_travel`.
+
+A call that produces no model output (a spend limit, a network or API error) is not a planner result. The run stops with `call_failed` and saves nothing for that case, so rerunning the same command resumes from it. Timeouts and outputs cut off at the token limit are model outcomes and are recorded.
+
+## Notes for API runs
+
+- Results made before the switch to the Claude API ran through the `claude -p` command, whose latency includes a few seconds of CLI startup per call. They are kept under `results/cli/` and are not mixed with API results.
+- To add a provider, write a class with the same `call(system, user, json_schema)` method returning an `LLMResponse`, and pass it to `Planner`.
