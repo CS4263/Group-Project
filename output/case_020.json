@@ -1,0 +1,28 @@
+{
+  "id": "T2_d2_n15_b01_dur30_d",
+  "solvable": true,
+  "infeasibility_type": null,
+  "planted_plan": [
+    [
+      "P5",
+      "P13",
+      "P1",
+      "P8",
+      "P7",
+      "P3",
+      "P15",
+      "P4",
+      "P12"
+    ],
+    [
+      "P10",
+      "P14",
+      "P11",
+      "P6",
+      "P2",
+      "P9"
+    ]
+  ],
+  "best_travel": 202,
+  "conflict_pois": null
+}

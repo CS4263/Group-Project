@@ -4,6 +4,9 @@ Shares no code with solution.py or run_local.check_plan. Instead of their
 interval arithmetic it simulates every candidate start minute literally and
 builds a concrete timetable, so a bug in that timing logic cannot hide here.
 
+Optimality is scored by travel only, against best_travel in the answer key
+output/<case>.json: any route that ties it is optimal.
+
 Usage, from this folder:
 
     python verify.py                      # solve and check every case in input/
@@ -16,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 DAY_END = 1440
+KEYS = Path("output")
 
 
 def verify(data, plan):
@@ -132,25 +136,35 @@ def main():
     _self_check()
     verbose = "-v" in sys.argv
     names = [a for a in sys.argv[1:] if a != "-v"] or sorted(p.name for p in Path("input").glob("*.json"))
-    failed = 0
+    failed = optimal = 0
     for name in names:
         data = json.loads((Path("input") / name).read_text(encoding="utf-8"))
+        key_file = KEYS / name
+        key = json.loads(key_file.read_text(encoding="utf-8")) if key_file.is_file() else None
         result = solution.solve(data)
         if not result["solvable"]:
-            print(f"{name}  no plan returned (solvable={result['solvable']}), nothing to check")
+            print(f"{name}  no plan returned (solvable={result['solvable']})"
+                  + (f", answer key says solvable={key['solvable']}" if key else ", no answer key"))
+            failed += bool(key and key["solvable"] and result["solvable"] is False)
             continue
         travel, errors, timetable = verify(data, result["planted_plan"])
         if travel is not None and travel != result["best_travel"]:
             errors.append(f"claims travel {result['best_travel']}, plan travels {travel}")
         failed += bool(errors)
-        print(f"{name}  {'INVALID' if errors else 'VALID'}  travel {travel}")
+        gap = ""
+        if not errors and key and key["best_travel"]:
+            best = key["best_travel"]
+            optimal += travel <= best
+            gap = f", optimum {best}, gap {(travel - best) / best:.1%}"
+            gap += " (beats the answer key: key is not optimal)" if travel < best else ""
+        print(f"{name}  {'INVALID' if errors else 'VALID'}  travel {travel}{gap}")
         for e in errors:
             print(f"    - {e}")
         if verbose and timetable:
             for d, day in enumerate(timetable):
                 stops = [f"{s} {_clock(a)}" + (f"-{_clock(b)}" if b is not None else "") for s, a, b in day or []]
                 print(f"    day {d + 1}: " + (" | ".join(stops) or "-"))
-    print(f"{len(names) - failed}/{len(names)} cases without a constraint violation")
+    print(f"{len(names) - failed}/{len(names)} passed, {optimal} matched the answer key's optimum")
     sys.exit(1 if failed else 0)
 
 
