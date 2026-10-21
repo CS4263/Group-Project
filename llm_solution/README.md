@@ -13,7 +13,7 @@ The LLM writes the full itinerary itself: visiting order, day assignment, every 
 | `prompts.py` | Planning, feedback and self-verification prompts, in versions `v1`, `v2`, `v3` |
 | `timing.py` | For the code times option, fills in visit times from the LLM's order, departure and rest length |
 | `parser.py` | Pulls the JSON itinerary out of a response and rejects responses that contain code |
-| `llm_client.py` | Model calls; `ClaudeCLIClient` runs the local `claude -p` command, `DeepSeekClient` calls the DeepSeek API |
+| `llm_client.py` | Model calls; `AnthropicClient` calls the Claude API, `ClaudeCLIClient` runs the local `claude -p` command, `DeepSeekClient` calls the DeepSeek API |
 | `workflow.py` | Applies the selected safeguards with bounded retries and decides return or withhold |
 | `evaluate.py` | Runs a configuration over cases and scores every result against the answer keys |
 
@@ -64,7 +64,7 @@ Safeguard semantics:
 ## Planner isolation
 
 - The generator `id` is removed before prompting, since it reveals tier and constraint level.
-- `ClaudeCLIClient` disables all tools, MCP servers, settings, hooks and session history, and runs in an empty temporary directory. The planner sees only the prompt and cannot read `output/` or run code.
+- The model calls offer no tools, so the planner sees only the prompt and cannot read `output/` or run code. `ClaudeCLIClient` also disables MCP servers, settings, hooks and session history, and runs in an empty temporary directory.
 - Only `evaluate.py` reads `output/`.
 
 ## Prompt versions and code times
@@ -87,7 +87,7 @@ Tests (no model calls):
 python3 -m pytest llm_solution/tests
 ```
 
-A run, using your Claude Code login instead of an API key:
+A run (Claude models use `CLAUDE_API_TOKEN` from the environment or `.env`):
 
 ```bash
 python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
@@ -98,7 +98,7 @@ python3 -m llm_solution.evaluate --config schema_retry --prompt v4 --impossible 
 
 `--impossible` runs the `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
 
-`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name runs through `claude -p`. Latency grows with output tokens, so effort is the main speed control.
+`--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name calls the Claude API with `CLAUDE_API_TOKEN`; effort and the JSON Schema go in `output_config`, and responses are streamed with a 30 minute cap per call. With `--client cli`, Claude models run through the local `claude -p` command instead, which needs no API key; those results are saved under `results/cli/` because their latency includes CLI startup. Latency grows with output tokens, so effort is the main speed control.
 
 All model calls run one at a time, including self consistency samples, because concurrent calls slow each other down and distort latency. Do not run several evaluations at once. Each record keeps `wall_s` (what the user waits, end to end) and `latency_s` (summed over model calls).
 
@@ -110,5 +110,5 @@ A call that produces no model output (a spend limit, a network or API error) is 
 
 ## Notes for API runs
 
-- Latency from `claude -p` includes a few seconds of CLI startup per call, so final measurements should use direct API clients.
+- Results made before the switch to the Claude API ran through the `claude -p` command, whose latency includes a few seconds of CLI startup per call. They are kept under `results/cli/` and are not mixed with API results.
 - To add a provider, write a class with the same `call(system, user, json_schema)` method returning an `LLMResponse`, and pass it to `Planner`.

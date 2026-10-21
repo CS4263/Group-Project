@@ -95,6 +95,8 @@ def main():
                     help="run impossible_NNN cases instead, e.g. 1-16 (no value: all of them)")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--client", choices=["api", "cli"], default="api",
+                    help="Claude models: the API with CLAUDE_API_TOKEN (default), or the local claude -p command")
     ap.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"],
                     help="reasoning effort (default: the model's default; DeepSeek accepts low, high, max)")
     ap.add_argument("--prompt", choices=PROMPT_VERSIONS, default="v1", help="prompt version (default: v1)")
@@ -106,9 +108,10 @@ def main():
     name = (f"{args.config}_{args.model}" + (f"_{args.effort}" if args.effort else "")
             + (f"_{args.prompt}" if args.prompt != "v1" else "") + ("_code_times" if args.code_times else ""))
     config = dataclasses.replace(CONFIGS[args.config], prompt=args.prompt, code_times=args.code_times)
-    out_dir = Path(args.out) if args.out else REPO_ROOT / "results" / name
+    results = REPO_ROOT / "results" / ("cli" if args.client == "cli" else "")  # CLI timings include startup, so kept apart
+    out_dir = Path(args.out) if args.out else results / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    planner = Planner(make_client(args.model, args.effort), config)
+    planner = Planner(make_client(args.model, args.effort, args.client), config)
     cases = parse_cases(args.impossible, "impossible") if args.impossible is not None else parse_cases(args.cases)
     jobs = [(c, r) for c in cases for r in range(args.repeats)]
     # One call at a time: concurrent calls slow each other down and distort latency.

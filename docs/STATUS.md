@@ -18,7 +18,7 @@ Code and usage: `llm_solution/README.md`.
   | `v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete plan |
 
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
-- **Model clients.** Claude through the local `claude -p` command (no API key needed for testing), and the DeepSeek API.
+- **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
 - **Tests.** 40 tests, none of which call a model.
 
@@ -27,6 +27,8 @@ Code and usage: `llm_solution/README.md`.
 - All model calls run one at a time. Concurrent calls slowed each other down and distorted latency.
 - Gap is `(plan travel - best_travel) / best_travel`, using `best_travel` from the answer key. How `best_travel` was obtained (proven optimum or best known) still needs confirming.
 - Results so far come from 1 to 3 repeats per setting, so small differences are within noise.
+- Every result below ran through the `claude -p` command, before the switch to the Claude API. Its latency includes a few seconds of CLI startup per call, so it is not directly comparable with API runs. These results are kept under `results/cli/`; API results go under `results/`.
+- A test run on case_001 through both clients (`v4`, Sonnet at low effort, `schema_retry`) returned a valid, optimal plan on the first call: 11s through the API and 10s through the CLI. The API run's answer came back as schema-enforced JSON.
 
 ### Results
 
