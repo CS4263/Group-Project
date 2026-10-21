@@ -168,3 +168,28 @@ def test_improve_keeps_a_shorter_valid_plan():
 def test_improve_keeps_original_when_revision_is_invalid():
     result, _ = run("schema_retry_improve", [reply(WORSE), reply(BROKEN)])
     assert result.returned == WORSE
+
+
+def test_improve_prompt_demands_a_different_plan_and_shows_its_own_breakdown():
+    _, client = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    prompt = client.prompts[1]
+    assert "Do not return the same itinerary" in prompt
+    assert "return the same itinerary." not in prompt
+    assert "Travel per day: Day 1 70, Day 2 75" in prompt
+    assert "Longest legs: Day 1 H to P2 35 min; Day 1 P2 to H 35 min" in prompt
+
+
+def test_improve_attempt_is_tagged_with_its_prompt_version():
+    result, _ = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    assert result.attempts[-1]["prompt_version"] == "v1+improve_v2"
+
+
+def test_impossible_cases_are_listed_and_scored_as_unsolvable():
+    from llm_solution.evaluate import parse_cases, score
+    from llm_solution.schemas import load_answer, load_instance
+    assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
+    assert len(parse_cases(None, "impossible")) == 16
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P1"]}
+    run = {"returned": claim, "abstain_reason": None, "attempts": []}
+    instance, answer = load_instance("impossible_001"), load_answer("impossible_001")
+    assert score(instance, answer, run)["outcome"] == "correct_infeasible"

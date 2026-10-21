@@ -186,12 +186,33 @@ def feedback_prompt(instance: dict, version: str, previous_text: str, violations
             f"Produce a corrected, complete itinerary. {answer_tail(structured)}")
 
 
-def improve_prompt(instance: dict, version: str, plan_text: str, travel: int, structured: bool) -> str:
+IMPROVE_VERSION = "improve_v2"
+
+
+def plan_breakdown(instance: dict, plan: dict) -> str:
+    """Travel per day and the longest legs of the LLM's own plan, worked out from the plan itself."""
+    nodes, matrix = instance["travel"]["nodes"], instance["travel"]["minutes"]
+    idx = {n: i for i, n in enumerate(nodes)}
+    hotel = instance["hotel"]["id"]
+    per_day, legs = [], []
+    for d, day in enumerate(plan["days"], 1):
+        route = [hotel] + [s["poi"] for s in day["stops"]] + [hotel] if day["stops"] else []
+        day_legs = [(matrix[idx[a]][idx[b]], d, a, b) for a, b in zip(route, route[1:])]
+        per_day.append(f"Day {d} {sum(t for t, *_ in day_legs)}")
+        legs.extend(day_legs)
+    longest = sorted(legs, key=lambda leg: -leg[0])[:5]  # ties keep route order
+    return ("Travel per day: " + ", ".join(per_day) + "\n"
+            + "Longest legs: " + "; ".join(f"Day {d} {a} to {b} {t} min" for t, d, a, b in longest))
+
+
+def improve_prompt(instance: dict, version: str, plan: dict, travel: int, structured: bool) -> str:
     return (f"{render(instance, version)}\n\n"
-            f"Your itinerary below is valid and uses {travel} travel minutes in total:\n{plan_text}\n\n"
-            "Find a different valid itinerary with less total travel. Consider moving POIs between days and "
-            "reordering stops to shorten legs, while keeping every rule. If you cannot find one with less travel, "
-            f"return the same itinerary. {answer_tail(structured)}")
+            f"Your itinerary below is valid and uses {travel} travel minutes in total.\n"
+            f"{plan_breakdown(instance, plan)}\n\n{json.dumps(plan)}\n\n"
+            "Return a different valid itinerary with less total travel. Do not return the same itinerary: "
+            "reorder stops within a day or move POIs between days to shorten the longest legs, while keeping "
+            "every rule. An independent checker will keep whichever of the two itineraries is valid and shorter, "
+            f"so an attempt that turns out longer costs nothing. {answer_tail(structured)}")
 
 
 VERIFY_FORMAT = """\

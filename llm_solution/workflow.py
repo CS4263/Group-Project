@@ -105,7 +105,8 @@ class Planner:
                     obj = {**obj, "revised": revised} if revised is not None else None
             else:
                 obj, error = expand(instance, obj)
-        attempts.append({"role": role, "sample": sample, "prompt_version": self.prompt_version,
+        version = self.prompt_version + (f"+{prompts.IMPROVE_VERSION}" if role == "improve" else "")
+        attempts.append({"role": role, "sample": sample, "prompt_version": version,
                          "response": response.to_dict(), "raw": raw, "parsed": obj, "parse_error": error})
         return obj, error, response.text
 
@@ -148,7 +149,7 @@ class Planner:
             # Only the plan's own travel total is fed back; the optimum stays in the answer key.
             for _ in range(self.config.improve_rounds if best.valid else 0):
                 candidate, _, _ = self.ask(instance, attempts, "improve", sample,
-                                           prompts.improve_prompt(instance, version, json.dumps(obj), best.travel, structured))
+                                           prompts.improve_prompt(instance, version, obj, best.travel, structured))
                 if candidate is None:
                     continue
                 verdict = check(instance, candidate)

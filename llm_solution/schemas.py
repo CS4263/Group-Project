@@ -43,8 +43,9 @@ def planner_view(instance: dict) -> dict:
     return {k: v for k, v in instance.items() if k != "id"}
 
 
-def list_cases() -> list[str]:
-    return sorted(p.stem for p in INPUT_DIR.glob("case_*.json"))
+def list_cases(prefix: str = "case") -> list[str]:
+    """Case names in input/, for example case_001 or impossible_001."""
+    return sorted(p.stem for p in INPUT_DIR.glob(f"{prefix}_*.json"))
 
 
 NULLABLE_INT = {"type": ["integer", "null"]}

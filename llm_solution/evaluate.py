@@ -20,15 +20,15 @@ from .prompts import PROMPT_VERSIONS
 from .workflow import CONFIGS, Planner, is_infeasible_claim
 
 
-def parse_cases(spec: str | None) -> list[str]:
-    """'1-5,9' becomes case_001..case_005 and case_009. None means all cases."""
+def parse_cases(spec: str | None, prefix: str = "case") -> list[str]:
+    """'1-5,9' becomes <prefix>_001.._005 and <prefix>_009. None means every case with that prefix."""
     if not spec:
-        return list_cases()
+        return list_cases(prefix)
     numbers = []
     for part in spec.split(","):
         lo, _, hi = part.partition("-")
         numbers.extend(range(int(lo), int(hi or lo) + 1))
-    return [f"case_{n:03d}" for n in numbers]
+    return [f"{prefix}_{n:03d}" for n in numbers]
 
 
 def score(instance: dict, answer: dict, run: dict) -> dict:
@@ -90,7 +90,9 @@ def summarise(records: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True, choices=sorted(CONFIGS))
-    ap.add_argument("--cases", help="case numbers, e.g. 1-5,9 (default: all)")
+    ap.add_argument("--cases", help="case numbers, e.g. 1-5,9 (default: all solvable cases)")
+    ap.add_argument("--impossible", nargs="?", const="", metavar="NUMBERS",
+                    help="run impossible_NNN cases instead, e.g. 1-16 (no value: all of them)")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--model", default="claude-opus-5-5")
     ap.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"],
@@ -107,7 +109,8 @@ def main():
     out_dir = Path(args.out) if args.out else REPO_ROOT / "results" / name
     out_dir.mkdir(parents=True, exist_ok=True)
     planner = Planner(make_client(args.model, args.effort), config)
-    jobs = [(c, r) for c in parse_cases(args.cases) for r in range(args.repeats)]
+    cases = parse_cases(args.impossible, "impossible") if args.impossible is not None else parse_cases(args.cases)
+    jobs = [(c, r) for c in cases for r in range(args.repeats)]
     # One call at a time: concurrent calls slow each other down and distort latency.
     try:
         records = [run_one(planner, case, repeat, out_dir) for case, repeat in jobs]

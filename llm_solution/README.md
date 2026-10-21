@@ -57,7 +57,7 @@ Safeguard semantics:
 
 - **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
 - **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
-- **Improvement round** sends a valid itinerary back with its own travel total (worked out by the checker) and asks for a valid one with less travel. The shorter one is kept only if the checker accepts it. The optimum from the answer key is never shown.
+- **Improvement round** sends a valid itinerary back with its own travel total, travel per day and five longest legs, all worked out from that itinerary, and asks for a different valid one with less travel. The shorter one is kept only if the checker accepts it, and the optimum from the answer key is never shown. Improvement attempts are tagged `+improve_v2`. The first wording (`improve_v1`) let the model return the same itinerary, and it always did.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 
@@ -93,7 +93,10 @@ A run, using your Claude Code login instead of an API key:
 python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
 python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
 python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
+python3 -m llm_solution.evaluate --config schema_retry --prompt v4 --impossible 1-16
 ```
+
+`--impossible` runs the `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
 
 `--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name runs through `claude -p`. Latency grows with output tokens, so effort is the main speed control.
 
