@@ -75,6 +75,7 @@ Safeguard semantics:
 | `--prompt v2` | The instance laid out for reading (labelled travel rows, each POI's latest start per day) and one solved example |
 | `--prompt v3` | `v2` plus a planning approach described in words |
 | `--prompt v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete itinerary |
+| `--prompt v5` | `v4` for the constraint satisfaction cases: any itinerary that meets the rules is correct, with a hint to prefer short legs when days are full |
 | `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
 
 The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.
@@ -93,10 +94,10 @@ A run (Claude models use `CLAUDE_API_TOKEN` from the environment or `.env`):
 python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
 python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
 python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
-python3 -m llm_solution.evaluate --config schema_retry --prompt v4 --impossible 1-16
+python3 -m llm_solution.evaluate --config schema_retry --prompt v5 --model claude-sonnet-5-5 --effort low --cases 1-39
 ```
 
-`--impossible` runs the `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
+`--impossible` runs `impossible_NNN` cases in place of `case_NNN`; the current case set has none. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
 
 `--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name calls the Claude API with `CLAUDE_API_TOKEN`; effort and the JSON Schema go in `output_config`, and responses are streamed with a 30 minute cap per call. With `--client cli`, Claude models run through the local `claude -p` command instead, which needs no API key; those results are saved under `results/cli/` because their latency includes CLI startup. Latency grows with output tokens, so effort is the main speed control.
 
@@ -104,7 +105,7 @@ All model calls run one at a time, including self consistency samples, because c
 
 Each case and repeat is saved to `results/<config>_<model>[_<effort>]/case_NNN_rN.json`, holding every attempt with its prompt version, response text, token counts and latency, plus the offline score. Reruns skip saved results, so an interrupted run can be resumed. `summary.json` holds the aggregate.
 
-Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries.
+Outcomes are reported separately: `valid`, `invalid`, `abstained`, `correct_infeasible`, `false_infeasible`. `gap` is `(travel - best_travel) / best_travel` for valid itineraries, and is empty for the constraint satisfaction cases, whose answer keys have no `best_travel`.
 
 A returned itinerary is never compared with `planted_plan` in the answer key, because a case can have more than one optimal route. It counts as valid when the checker finds every constraint met, and only its total travel is compared with `best_travel`. A negative gap would mean the plan beats `best_travel`.
 

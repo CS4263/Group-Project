@@ -16,11 +16,55 @@ Code and usage: `llm_solution/README.md`.
   | `v2` | `v1` with a readable instance layout (labelled travel rows, latest start per POI and day) and one solved example |
   | `v3` | `v2` plus a planning approach in words |
   | `v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete plan |
+  | `v5` | `v4` for the constraint satisfaction cases: the travel objective is replaced by "any itinerary that meets the rules is correct", with a hint to prefer short legs when days are full |
 
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 43 tests, none of which call a model.
+- **Tests.** 45 tests, none of which call a model.
+
+### Constraint satisfaction cases
+
+The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 39 cases, all with 5 days and 40 POIs, all solvable. They fall into two families:
+
+| | Family A: `case_001` to `case_015`, `case_029` to `case_039` (26 cases) | Family B: `case_016` to `case_028` (13 cases) |
+|---|---|---|
+| Opening hours | One window shared by every POI in a case (09:00 to a close between 17:00 and 18:07) | About 40 different windows per case |
+| Closed days | Each POI is open about 2.1 to 2.6 of the 5 days | Each POI is open 4 or 5 days |
+| Visits | 30 and 60 minutes mixed, 1,620 to 1,890 minutes in total | All 30 or all 60 minutes, 1,200 or 2,400 minutes in total |
+| Spare time | Visits fill about 70% of the open hours | Much looser |
+
+A plan counts as correct when the checker finds every rule met. Scoring has no gap, since the answer keys hold no plan or travel figure.
+
+Setup: `schema_retry` (schema output and checker feedback with up to 5 retries), prompt `v5`, `claude-sonnet-5-5` at low effort, through the API, 1 run per case, calls one at a time.
+
+| Cases | Correct | Correct on the first call | Wall time | Output tokens | Cost |
+|---|---|---|---|---|---|
+| Family A (26) | 26 of 26 | 25 of 26 | median 33s, range 26s to 111s | median 5.0k | $2.14 |
+| Family B (13) | 13 of 13 | 13 of 13 | median 125s, range 73s to 456s | median 16.5k | $3.12 |
+| All (39) | **39 of 39** | 38 of 39 | median 36s | | $5.26 |
+
+Per case:
+
+| Cases | Wall times |
+|---|---|
+| Family A, levels a to c | 26s to 41s |
+| Family A, level d | 33s to 54s, except case_015 at 111s: the first plan left out a POI, and the checker feedback fixed it on the next call |
+| Family B, levels a and b | 73s to 158s |
+| Family B, levels c and d | 75s to 456s; the level d cases are the slowest (160s, 209s, 260s, 456s) |
+
+Findings on these cases:
+
+1. **Correctness is not the problem.** Every case ended with a valid plan, and only one needed a retry. With these cases the safeguards beyond the checker have little to add.
+2. **Speed depends on the family, not on how tight the time is.** Family A fills about 70% of the open hours yet takes about 33s, because every POI shares one window and the arrival checks are simple. Family B has much more spare time but takes about 4 times longer, because each POI has its own window on each day.
+3. **Time follows output tokens, almost all of it hidden thinking.** Family B used about 3 times the output tokens of family A, and case_020 alone used 62k.
+4. **Comparison with the classical side.** `docs/SCHEMA.md` states that CP-SAT with 1 worker needs a median of at least 30s on every case. On that reference the LLM matches it on family A and is slower on family B. The classical solver's own times on these cases still need to be measured in the same way.
+
+Raw results: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
+
+### Earlier optimisation cases
+
+Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced.
 
 ### Test conditions
 
@@ -103,9 +147,9 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 
 ### Next
 
-- Narrow the gap: try the improvement call at a higher effort than the first plan, or more than one improvement round.
-- Reduce false infeasibility: for example, ask the model once more for a complete plan whenever it claims infeasibility, and only accept the claim if it repeats it.
-- Run the hill-climbing baseline on the same 30 cases for a direct comparison.
+- Run the classical solver on the 39 cases, timed the same way, so speed can be compared case by case.
+- Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
+- Build harder or more realistic variants of the cases, since the current ones leave little room for the safeguards to show an effect.
 
 ### Open questions
 
