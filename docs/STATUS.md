@@ -53,6 +53,50 @@ Per case:
 | Family B, levels a and b | 73s to 158s |
 | Family B, levels c and d | 75s to 456s; the level d cases are the slowest (160s, 209s, 260s, 456s) |
 
+Every case (Ord is the number of ordering rules; Calls is the number of model calls, so 1 means valid on the first call; Travel is the plan's total travel minutes, recorded but not scored):
+
+| Case | Family | Level | Ord | Max leg | Rest | Result | Calls | Wall time | Output tokens | Travel | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| case_001 | A | a | 0 | off | off | valid | 1 | 31s | 4.7k | 326 | $0.08 |
+| case_002 | A | b | 2 | off | off | valid | 1 | 28s | 4.1k | 313 | $0.07 |
+| case_003 | A | c | 1 | 27 | off | valid | 1 | 41s | 5.9k | 347 | $0.09 |
+| case_004 | A | d | 1 | 27 | 10 | valid | 1 | 36s | 5.3k | 310 | $0.08 |
+| case_005 | A | a | 0 | off | off | valid | 1 | 31s | 4.5k | 347 | $0.07 |
+| case_006 | A | b | 1 | off | off | valid | 1 | 31s | 4.3k | 386 | $0.07 |
+| case_007 | A | c | 1 | 25 | off | valid | 1 | 41s | 6.1k | 385 | $0.09 |
+| case_008 | A | d | 1 | 25 | 5 | valid | 1 | 54s | 7.7k | 373 | $0.10 |
+| case_009 | A | a | 0 | off | off | valid | 1 | 37s | 5.4k | 374 | $0.08 |
+| case_010 | A | b | 2 | off | off | valid | 1 | 35s | 5.3k | 369 | $0.08 |
+| case_011 | A | c | 1 | 28 | off | valid | 1 | 32s | 4.8k | 358 | $0.08 |
+| case_012 | A | a | 0 | off | off | valid | 1 | 33s | 4.9k | 357 | $0.08 |
+| case_013 | A | b | 2 | off | off | valid | 1 | 35s | 5.0k | 338 | $0.08 |
+| case_014 | A | c | 1 | 27 | off | valid | 1 | 31s | 4.4k | 333 | $0.07 |
+| case_015 | A | d | 1 | 18 | 46 | valid | 2 | 111s | 14.6k | 412 | $0.20 |
+| case_016 | B | b | 1 | off | off | valid | 1 | 93s | 12.1k | 600 | $0.15 |
+| case_017 | B | a | 0 | off | off | valid | 1 | 158s | 21.0k | 741 | $0.24 |
+| case_018 | B | b | 2 | off | off | valid | 1 | 142s | 19.1k | 680 | $0.22 |
+| case_019 | B | d | 2 | 26 | 35 | valid | 1 | 260s | 33.8k | 688 | $0.37 |
+| case_020 | B | d | 3 | 30 | 39 | valid | 1 | 456s | 61.9k | 713 | $0.65 |
+| case_021 | B | a | 0 | off | off | valid | 1 | 76s | 10.0k | 648 | $0.13 |
+| case_022 | B | b | 1 | off | off | valid | 1 | 73s | 9.5k | 648 | $0.12 |
+| case_023 | B | c | 1 | 25 | off | valid | 1 | 124s | 16.5k | 671 | $0.19 |
+| case_024 | B | d | 1 | 25 | 190 | valid | 1 | 160s | 21.4k | 620 | $0.24 |
+| case_025 | B | a | 0 | off | off | valid | 1 | 125s | 16.0k | 725 | $0.19 |
+| case_026 | B | b | 2 | off | off | valid | 1 | 109s | 14.0k | 649 | $0.17 |
+| case_027 | B | c | 2 | 29 | off | valid | 1 | 75s | 9.9k | 652 | $0.13 |
+| case_028 | B | d | 2 | 29 | 81 | valid | 1 | 209s | 28.3k | 737 | $0.31 |
+| case_029 | A | a | 0 | off | off | valid | 1 | 26s | 3.9k | 332 | $0.07 |
+| case_030 | A | b | 1 | off | off | valid | 1 | 35s | 5.0k | 393 | $0.08 |
+| case_031 | A | c | 1 | 40 | off | valid | 1 | 34s | 5.0k | 383 | $0.08 |
+| case_032 | A | d | 1 | 28 | 10 | valid | 1 | 39s | 5.8k | 374 | $0.09 |
+| case_033 | A | a | 0 | off | off | valid | 1 | 33s | 5.0k | 334 | $0.08 |
+| case_034 | A | b | 1 | off | off | valid | 1 | 32s | 4.5k | 348 | $0.07 |
+| case_035 | A | c | 1 | 42 | off | valid | 1 | 35s | 5.1k | 325 | $0.08 |
+| case_036 | A | d | 1 | 22 | 5 | valid | 1 | 33s | 5.0k | 346 | $0.08 |
+| case_037 | A | a | 0 | off | off | valid | 1 | 29s | 4.5k | 346 | $0.07 |
+| case_038 | A | b | 2 | off | off | valid | 1 | 30s | 4.5k | 336 | $0.07 |
+| case_039 | A | c | 1 | 29 | off | valid | 1 | 29s | 4.1k | 371 | $0.07 |
+
 Findings on these cases:
 
 1. **Correctness is not the problem.** Every case ended with a valid plan, and only one needed a retry. With these cases the safeguards beyond the checker have little to add.
