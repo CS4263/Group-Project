@@ -42,13 +42,14 @@ def score(instance: dict, answer: dict, run: dict) -> dict:
         verdict = check(instance, returned)
         outcome = "valid" if verdict.valid else "invalid"
     gap = None
-    if outcome == "valid" and answer["best_travel"]:
+    # Constraint satisfaction answer keys have no best_travel, so gap stays None.
+    if outcome == "valid" and answer.get("best_travel"):
         gap = (verdict.travel - answer["best_travel"]) / answer["best_travel"]
     attempts_valid = sum(1 for a in run["attempts"] if a["parsed"] is not None and check(instance, a["parsed"]).valid)
     return {
         "outcome": outcome,
         "travel": verdict.travel if verdict else None,
-        "best_travel": answer["best_travel"],
+        "best_travel": answer.get("best_travel"),
         "gap": gap,
         "violations": verdict.to_dict()["violations"] if verdict else [],
         "attempts_valid": attempts_valid,

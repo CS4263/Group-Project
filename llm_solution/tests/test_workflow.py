@@ -184,12 +184,28 @@ def test_improve_attempt_is_tagged_with_its_prompt_version():
     assert result.attempts[-1]["prompt_version"] == "v1+improve_v2"
 
 
-def test_impossible_cases_are_listed_and_scored_as_unsolvable():
-    from llm_solution.evaluate import parse_cases, score
-    from llm_solution.schemas import load_answer, load_instance
+def test_cases_are_listed_by_prefix():
+    from llm_solution.evaluate import parse_cases
     assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
-    assert len(parse_cases(None, "impossible")) == 16
+    assert len(parse_cases(None)) == 39
+
+
+def test_scoring_with_constraint_satisfaction_answer_keys():
+    from llm_solution.evaluate import score
+    solvable, unsolvable = {"solvable": True, "infeasibility_type": None}, {"solvable": False}
     claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P1"]}
-    run = {"returned": claim, "abstain_reason": None, "attempts": []}
-    instance, answer = load_instance("impossible_001"), load_answer("impossible_001")
-    assert score(instance, answer, run)["outcome"] == "correct_infeasible"
+    plan_run = {"returned": VALID, "abstain_reason": None, "attempts": []}
+    claim_run = {"returned": claim, "abstain_reason": None, "attempts": []}
+    result = score(INSTANCE, solvable, plan_run)
+    assert result["outcome"] == "valid" and result["gap"] is None and result["travel"] == 120
+    assert score(INSTANCE, solvable, claim_run)["outcome"] == "false_infeasible"
+    assert score(INSTANCE, unsolvable, claim_run)["outcome"] == "correct_infeasible"
+
+
+def test_v5_drops_the_objective_and_keeps_the_strict_infeasibility_rule():
+    v4, v5 = prompts.system_prompt("v4", False), prompts.system_prompt("v5", False)
+    assert prompts.OBJECTIVE_RULE in v4 and prompts.OBJECTIVE_RULE not in v5
+    assert prompts.GOAL_RULE in v5 and prompts.STRICT_INFEASIBLE_RULE in v5
+    assert prompts.EXAMPLE_TRAVEL_TOTAL not in v5
+    assert v5 == v4.replace(prompts.OBJECTIVE_RULE, prompts.GOAL_RULE).replace(prompts.EXAMPLE_TRAVEL_TOTAL, "")
+    assert prompts.render(INSTANCE, "v5") == prompts.render(INSTANCE, "v2")
