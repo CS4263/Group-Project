@@ -24,7 +24,7 @@ class Config:
     prompt: str = "v1"           # prompt version, see prompts.py
     code_times: bool = False     # LLM picks order, departure and rest length; code fills in times
     improve_rounds: int = 0      # after a valid plan, ask the LLM for one with less travel (needs the checker)
-    proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6)
+    proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 or v7)
 
 
 CONFIGS = {
@@ -99,7 +99,7 @@ class Planner:
     def ask(self, instance: dict, attempts: list[dict], role: str, sample: int, user: str):
         cfg = self.config
         itinerary_schema = CODE_TIMES_ITINERARY_SCHEMA if cfg.code_times else ITINERARY_SCHEMA
-        if cfg.prompt == "v6":
+        if cfg.prompt in ("v6", "v7"):
             itinerary_schema = proof_schema(itinerary_schema)
         schema = verify_schema(itinerary_schema) if role == "verify" else itinerary_schema
         response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,

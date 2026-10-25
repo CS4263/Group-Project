@@ -15,6 +15,9 @@ Prompt versions:
   name one of a fixed list of proof kinds and say whether it is proven, and an
   estimate or a failed search does not count. The output gains the
   proof_kind and proven fields.
+- v7: v6 plus an audit rule: before answering with a plan, the model checks
+  it against a short list (every POI once, every leg including hotel legs,
+  recomputed times, rest) and fixes what fails.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -25,7 +28,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -60,6 +63,13 @@ Answer "infeasible" only with a proof, and name its kind in proof_kind:
 - ordering_vs_hours: an ordering rule that the POIs' open days and hours make impossible to meet.
 - capacity_bound: the time some visits need exceeds the time available, where every term is an exact sum or a guaranteed minimum, such as each POI's cheapest incoming leg. Words like "about", "roughly" or "looks too tight" mean it is an estimate, not a proof.
 Set proven to true only if every step of the reason can be checked against the instance. An estimate or a failed search is not a proof: legs between nearby POIs are often much shorter than the average leg, and the legs from and to the hotel can fall outside the POIs' opening hours. Without a proof, keep searching: try other day assignments and orders, and return your best complete itinerary."""
+
+AUDIT_RULE = """\
+Before you answer with a plan, check it against this list and fix anything that fails:
+- Coverage: count the POIs across all days. Every POI in the list appears exactly once.
+- Legs: every leg is at most max_leg_travel, including each day's first leg from the hotel and last leg back to the hotel.
+- Times: on each day, recompute every arrival as the previous departure plus the travel minutes. Each start equals its arrival and is at or after opening, each end equals the start plus that POI's duration and is at or before closing, and the return equals the last departure plus the travel back to the hotel.
+- Rest: on each day with 2 or more visits, exactly one rest block of at least min_rest, starting when a visit ends, and never after the last visit."""
 
 FORMAT = """\
 Output format: a single JSON object.
@@ -184,21 +194,23 @@ def render(instance: dict, version: str) -> str:
 
 def system_prompt(version: str, code_times: bool) -> str:
     rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
-    if version == "v6":
+    if version in ("v6", "v7"):
         rules = RULES.replace(INFEASIBLE_RULE, PROOF_RULE)
-    if version in ("v5", "v6"):
+    if version in ("v5", "v6", "v7"):
         rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
+    if version == "v7":
+        rules += "\n" + AUDIT_RULE
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
-    if version == "v6":
+    if version in ("v6", "v7"):
         output_format = output_format.replace(CONFLICT_FIELD, PROOF_FIELDS)
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
-    if version == "v6":
+    if version in ("v6", "v7"):
         answer = {**answer, "proof_kind": None, "proven": None}
-    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6") else EXAMPLE_REASONING
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7") else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
              + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":

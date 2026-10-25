@@ -250,3 +250,10 @@ def test_a_second_unproven_claim_is_returned_as_is():
 def test_proof_retry_ignores_the_checker():
     result, client = run_proof([reply(BROKEN)])
     assert result.returned == BROKEN and len(client.prompts) == 1
+
+
+def test_v7_is_v6_plus_the_audit_rule():
+    v6, v7 = prompts.system_prompt("v6", False), prompts.system_prompt("v7", False)
+    assert prompts.AUDIT_RULE not in v6
+    assert v7 == v6.replace(prompts.PROOF_RULE, prompts.PROOF_RULE + "\n" + prompts.AUDIT_RULE)
+    assert prompts.render(INSTANCE, "v7") == prompts.render(INSTANCE, "v6")
