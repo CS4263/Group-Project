@@ -7,7 +7,7 @@ Code and usage: `llm_solution/README.md`.
 ### What exists
 
 - **Independent checker** (`llm_solution/checker.py`). Validates an itinerary against every rule in `docs/SCHEMA.md` and reports each violation precisely. It never proposes, repairs or searches. Covered by 22 tests.
-- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that shows the LLM its own plan's travel per day and longest legs and asks for a different valid plan with less travel. The shorter plan is kept only if the checker accepts it, and the optimum is never shown.
+- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that shows the LLM its own plan's travel per day and longest legs and asks for a different valid plan with less travel. The shorter plan is kept only if the checker accepts it, and the optimum is never shown. And a proof retry (`schema_proof`): one more call when the LLM itself marks an infeasibility claim unproven, without the checker.
 - **Prompt versions** (`llm_solution/prompts.py`):
 
   | Version | Content |
@@ -17,11 +17,12 @@ Code and usage: `llm_solution/README.md`.
   | `v3` | `v2` plus a planning approach in words |
   | `v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete plan |
   | `v5` | `v4` for the constraint satisfaction cases: the travel objective is replaced by "any itinerary that meets the rules is correct", with a hint to prefer short legs when days are full |
+  | `v6` | `v5` with a proof rule for infeasibility: a claim names a proof kind and says whether it is proven; an estimate or a failed search does not count |
 
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 45 tests, none of which call a model.
+- **Tests.** 50 tests, none of which call a model.
 
 ### Constraint satisfaction cases
 
@@ -171,6 +172,61 @@ An earlier run by a teammate with `schema_retry` (checker feedback in the loop) 
 
 Raw results: `results/schema_claude-sonnet-5-5_low_v5/`.
 
+### Safeguard: proof rule and unproven claim retry
+
+On the hard cases, `v5` lost 12 of 20 to false infeasibility claims built on rough capacity estimates. This safeguard makes the model say whether a claim is a proof, and asks once more when it says it is not. Code reads only the model's own fields; the checker plays no part and still only scores.
+
+- **Prompt `v6`:** `v5` with the infeasibility rule replaced by a proof rule. A claim must name one of six proof kinds in a new `proof_kind` field (always_closed, window_too_short, window_clash, ordering_cycle, ordering_vs_hours, capacity_bound) and set a new `proven` field. A capacity bound counts only if every term is an exact sum or a guaranteed minimum, and "about", "roughly" or "looks too tight" mark an estimate. It also says that legs between nearby POIs are often much shorter than the average leg and that hotel legs can fall outside opening hours.
+- **Config `schema_proof`:** `schema` plus one more call when the model claims infeasibility without `proven` true and a proof kind. That call shows the model its own reason and asks for a complete itinerary. Whatever it returns is the answer.
+
+Same setup otherwise (`claude-sonnet-5-5` at low effort, API, one case at a time).
+
+| | `schema`, `v5` | `schema_proof`, `v6` |
+|---|---|---|
+| Hard cases: valid | 6 | **18** |
+| Hard cases: invalid | 2 | 2 |
+| Hard cases: false infeasible | 12 | **0** |
+| Hard cases: median wall time | 15s | 122s |
+| Hard cases: valid plans in under 600s | 6 | 17 |
+| Hard cases: cost | $2.17 | $5.53 |
+| Impossible cases: correct | 16 of 16 | 16 of 16 |
+| Impossible cases: median wall time | 3.5s | 4s |
+| Impossible cases: cost | $0.29 | $0.35 |
+
+| Case | `v5` | `v6` first call | `v6` answer | Calls | Wall time | Output tokens |
+|---|---|---|---|---|---|---|
+| case_040 | valid, 84s | plan | valid | 1 | 77s | 10.6k |
+| case_041 | invalid (window_close), 190s | plan | valid | 1 | 161s | 21.9k |
+| case_042 | false infeasible, 14s | plan | invalid (duration) | 1 | 52s | 7.4k |
+| case_043 | false infeasible, 85s | plan | valid | 1 | 245s | 26.8k |
+| case_044 | invalid (time_mismatch), 124s | plan | valid | 1 | 82s | 11.5k |
+| case_045 | valid, 167s | unproven claim (no kind) | valid | 2 | 169s | 23.5k |
+| case_046 | false infeasible, 12s | plan | invalid (max_leg) | 1 | 48s | 6.6k |
+| case_047 | false infeasible, 15s | plan | valid | 1 | 60s | 8.9k |
+| case_048 | false infeasible, 11s | unproven claim (capacity_bound) | valid | 2 | 1163s | 156.8k |
+| case_049 | valid, 67s | plan | valid | 1 | 69s | 9.8k |
+| case_050 | false infeasible, 14s | plan | valid | 1 | 187s | 24.3k |
+| case_051 | false infeasible, 9s | plan | valid | 1 | 62s | 9.0k |
+| case_052 | false infeasible, 13s | unproven claim (no kind) | valid | 2 | 124s | 16.2k |
+| case_053 | false infeasible, 11s | unproven claim (no kind) | valid | 2 | 272s | 36.2k |
+| case_054 | valid, 202s | plan | valid | 1 | 130s | 17.7k |
+| case_055 | valid, 109s | plan | valid | 1 | 121s | 16.9k |
+| case_056 | false infeasible, 12s | unproven claim (no kind) | valid | 2 | 241s | 33.6k |
+| case_057 | valid, 57s | plan | valid | 1 | 65s | 9.7k |
+| case_058 | false infeasible, 14s | plan | valid | 1 | 162s | 22.4k |
+| case_059 | false infeasible, 13s | plan | valid | 1 | 80s | 11.1k |
+
+Findings:
+
+1. **The prompt did most of the work.** On 15 of the 20 hard cases the first `v6` call already returned a plan, including 8 of the 12 cases `v5` had given up on. 13 of those 15 plans were valid, median 82s.
+2. **The retry caught every remaining false claim.** 5 first calls still claimed infeasibility, and the model marked all 5 unproven itself. Four of them were cases `v5` had also given up on; the fifth, case_045, `v5` had solved. After the retry all 5 were valid, median 241s for both calls.
+3. **The impossible cases were not hurt.** All 16 first calls claimed infeasibility with `proven` true and a fitting proof kind, so none got a retry. impossible_014, which `v5` answered correctly with an admitted estimate, now came with a capacity bound.
+4. **The cost is time.** A hard case now takes a median of 122s instead of 15s, because the model actually builds plans. case_048 took 1163s and 157k output tokens on its retry, the only valid plan over the CSP solver's 600s limit.
+5. **Two plans broke a rule:** case_042 (a visit shorter than its duration) and case_046 (a leg over `max_leg_travel`). These are the kind of error a second safeguard would target next.
+6. **Prompt and retry were not measured apart.** This run turns both on together. A `schema` run with `v6` would show how much the retry adds on its own.
+
+Raw results: `results/schema_proof_claude-sonnet-5-5_low_v6/`.
+
 ### Impossible cases (impossible_001 to impossible_016)
 
 The 16 unsolvable cases from the earlier practice set, converted to the constraint satisfaction format (see `docs/IMPOSSIBLE.md`). They are smaller than the main cases (1 to 3 days, 10 to 24 POIs). Same setup as above.
@@ -269,7 +325,8 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 ### Next
 
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
-- Reduce false infeasibility on the hard cases without the checker, for example a prompt that makes the model attempt a full plan before it may claim infeasibility. The impossible cases must stay correct, since all 16 are now answered correctly.
+- Reduce invalid plans on the hard cases without the checker (case_042, case_046 under `schema_proof`), and cap the time of runaway calls such as case_048.
+- Run `schema` with `v6` to separate the effect of the prompt from the retry.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
