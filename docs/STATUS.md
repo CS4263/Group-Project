@@ -193,28 +193,34 @@ Same setup otherwise (`claude-sonnet-5-5` at low effort, API, one case at a time
 | Impossible cases: median wall time | 3.5s | 4s |
 | Impossible cases: cost | $0.29 | $0.35 |
 
-| Case | `v5` | `v6` first call | `v6` answer | Calls | Wall time | Output tokens |
-|---|---|---|---|---|---|---|
-| case_040 | valid, 84s | plan | valid | 1 | 77s | 10.6k |
-| case_041 | invalid (window_close), 190s | plan | valid | 1 | 161s | 21.9k |
-| case_042 | false infeasible, 14s | plan | invalid (duration) | 1 | 52s | 7.4k |
-| case_043 | false infeasible, 85s | plan | valid | 1 | 245s | 26.8k |
-| case_044 | invalid (time_mismatch), 124s | plan | valid | 1 | 82s | 11.5k |
-| case_045 | valid, 167s | unproven claim (no kind) | valid | 2 | 169s | 23.5k |
-| case_046 | false infeasible, 12s | plan | invalid (max_leg) | 1 | 48s | 6.6k |
-| case_047 | false infeasible, 15s | plan | valid | 1 | 60s | 8.9k |
-| case_048 | false infeasible, 11s | unproven claim (capacity_bound) | valid | 2 | 1163s | 156.8k |
-| case_049 | valid, 67s | plan | valid | 1 | 69s | 9.8k |
-| case_050 | false infeasible, 14s | plan | valid | 1 | 187s | 24.3k |
-| case_051 | false infeasible, 9s | plan | valid | 1 | 62s | 9.0k |
-| case_052 | false infeasible, 13s | unproven claim (no kind) | valid | 2 | 124s | 16.2k |
-| case_053 | false infeasible, 11s | unproven claim (no kind) | valid | 2 | 272s | 36.2k |
-| case_054 | valid, 202s | plan | valid | 1 | 130s | 17.7k |
-| case_055 | valid, 109s | plan | valid | 1 | 121s | 16.9k |
-| case_056 | false infeasible, 12s | unproven claim (no kind) | valid | 2 | 241s | 33.6k |
-| case_057 | valid, 57s | plan | valid | 1 | 65s | 9.7k |
-| case_058 | false infeasible, 14s | plan | valid | 1 | 162s | 22.4k |
-| case_059 | false infeasible, 13s | plan | valid | 1 | 80s | 11.1k |
+| Case | Old outcome | Old time | Improved: first call | Improved outcome | Calls | Improved time | Output tokens |
+|---|---|---|---|---|---|---|---|
+| case_040 | valid | 84s | plan | valid | 1 | 77s | 10.6k |
+| case_041 | invalid (window_close) | 190s | plan | **valid** | 1 | 161s | 21.9k |
+| case_042 | false infeasible | 14s | plan | invalid (duration) | 1 | 52s | 7.4k |
+| case_043 | false infeasible | 85s | plan | **valid** | 1 | 245s | 26.8k |
+| case_044 | invalid (time_mismatch) | 124s | plan | **valid** | 1 | 82s | 11.5k |
+| case_045 | valid | 167s | unproven claim | valid | 2 | 169s | 23.5k |
+| case_046 | false infeasible | 12s | plan | invalid (max_leg) | 1 | 48s | 6.6k |
+| case_047 | false infeasible | 15s | plan | **valid** | 1 | 60s | 8.9k |
+| case_048 | false infeasible | 11s | unproven claim | **valid** | 2 | 1163s | 156.8k |
+| case_049 | valid | 67s | plan | valid | 1 | 69s | 9.8k |
+| case_050 | false infeasible | 14s | plan | **valid** | 1 | 187s | 24.3k |
+| case_051 | false infeasible | 9s | plan | **valid** | 1 | 62s | 9.0k |
+| case_052 | false infeasible | 13s | unproven claim | **valid** | 2 | 124s | 16.2k |
+| case_053 | false infeasible | 11s | unproven claim | **valid** | 2 | 272s | 36.2k |
+| case_054 | valid | 202s | plan | valid | 1 | 130s | 17.7k |
+| case_055 | valid | 109s | plan | valid | 1 | 121s | 16.9k |
+| case_056 | false infeasible | 12s | unproven claim | **valid** | 2 | 241s | 33.6k |
+| case_057 | valid | 57s | plan | valid | 1 | 65s | 9.7k |
+| case_058 | false infeasible | 14s | plan | **valid** | 1 | 162s | 22.4k |
+| case_059 | false infeasible | 13s | plan | **valid** | 1 | 80s | 11.1k |
+
+Old is `schema` with `v5`; improved is `schema_proof` with `v6`. Bold marks a case that went from wrong to valid.
+
+- **Fixed:** 12 cases went from wrong to valid, 10 of them false infeasible and 2 invalid (case_041, case_044).
+- **Regressed:** none. All 6 cases that were valid under `v5` are still valid.
+- **Still wrong:** case_042 and case_046 moved from false infeasible to an invalid plan. The model now attempts a plan on them but breaks a rule (a visit shorter than its duration, and a leg over `max_leg_travel`).
 
 Findings:
 
