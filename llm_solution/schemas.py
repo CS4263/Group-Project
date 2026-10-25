@@ -120,6 +120,21 @@ CODE_TIMES_ITINERARY_SCHEMA = {
 }
 
 
+PROOF_KINDS = ["always_closed", "window_too_short", "window_clash", "ordering_cycle",
+               "ordering_vs_hours", "capacity_bound"]
+
+
+def proof_schema(itinerary_schema: dict) -> dict:
+    """The itinerary schema with the proof_kind and proven fields of prompt v6."""
+    return {
+        **itinerary_schema,
+        "properties": {**itinerary_schema["properties"],
+                       "proof_kind": {"anyOf": [{"type": "string", "enum": PROOF_KINDS}, {"type": "null"}]},
+                       "proven": {"type": ["boolean", "null"]}},
+        "required": itinerary_schema["required"] + ["proof_kind", "proven"],
+    }
+
+
 def verify_schema(itinerary_schema: dict) -> dict:
     return {
         "type": "object",

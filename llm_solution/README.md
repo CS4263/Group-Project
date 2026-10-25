@@ -52,6 +52,7 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `schema_retry_consistency` | yes | feedback | no | 5 |
 | `all` | yes | feedback | up to 5 rounds | 5 |
 | `schema_retry_improve` | yes | feedback, then one improvement round | no | 1 |
+| `schema_proof` | yes | off | no | 1, plus one more call after an unproven infeasibility claim |
 
 The checker exists to score results. The constraint satisfaction results in `docs/STATUS.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
 
@@ -60,6 +61,7 @@ Safeguard semantics:
 - **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
 - **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
 - **Improvement round** sends a valid itinerary back with its own travel total, travel per day and five longest legs, all worked out from that itinerary, and asks for a different valid one with less travel. The shorter one is kept only if the checker accepts it, and the optimum from the answer key is never shown. Improvement attempts are tagged `+improve_v2`. The first wording (`improve_v1`) let the model return the same itinerary, and it always did.
+- **Proof retry** (`schema_proof`, needs `--prompt v6`) reads only the LLM's own `proof_kind` and `proven` fields. When the LLM claims infeasibility without marking it proven, one more call shows it its reason and asks for a complete itinerary; whatever that call returns is the answer. The checker plays no part.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 
@@ -78,6 +80,7 @@ Safeguard semantics:
 | `--prompt v3` | `v2` plus a planning approach described in words |
 | `--prompt v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete itinerary |
 | `--prompt v5` | `v4` for the constraint satisfaction cases: any itinerary that meets the rules is correct, with a hint to prefer short legs when days are full |
+| `--prompt v6` | `v5` with a proof rule for infeasibility: a claim names one of six proof kinds in `proof_kind` and sets `proven`, and an estimate or a failed search does not count |
 | `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
 
 The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.
@@ -98,6 +101,7 @@ python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
 python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
 python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --cases 1-59
 python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --impossible 1-16
+python3 -m llm_solution.evaluate --config schema_proof --prompt v6 --model claude-sonnet-5-5 --effort low --cases 40-59
 ```
 
 `--impossible` runs the 16 `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.

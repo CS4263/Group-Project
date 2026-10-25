@@ -1,6 +1,7 @@
 """Workflow control logic, driven by a scripted fake client instead of a model."""
 
 import copy
+import dataclasses
 import json
 
 import pytest
@@ -210,3 +211,42 @@ def test_v5_drops_the_objective_and_keeps_the_strict_infeasibility_rule():
     assert prompts.EXAMPLE_TRAVEL_TOTAL not in v5
     assert v5 == v4.replace(prompts.OBJECTIVE_RULE, prompts.GOAL_RULE).replace(prompts.EXAMPLE_TRAVEL_TOTAL, "")
     assert prompts.render(INSTANCE, "v5") == prompts.render(INSTANCE, "v2")
+
+
+def test_v6_replaces_the_infeasibility_rule_with_the_proof_rule():
+    v5, v6 = prompts.system_prompt("v5", False), prompts.system_prompt("v6", False)
+    assert prompts.PROOF_RULE in v6 and prompts.STRICT_INFEASIBLE_RULE not in v6
+    assert '"proven"' in v6 and '"proven"' not in v5
+    assert prompts.render(INSTANCE, "v6") == prompts.render(INSTANCE, "v5")
+
+
+UNPROVEN = {"status": "infeasible", "days": None, "reason": "looks too tight", "conflict_pois": None,
+            "proof_kind": "capacity_bound", "proven": False}
+PROVEN = dict(UNPROVEN, reason="P1 is closed on every day", proof_kind="always_closed", proven=True)
+
+
+def run_proof(texts):
+    client = FakeClient(texts)
+    return Planner(client, dataclasses.replace(CONFIGS["schema_proof"], prompt="v6")).run(INSTANCE), client
+
+
+def test_unproven_claim_gets_one_more_call_asking_for_a_plan():
+    result, client = run_proof([reply(UNPROVEN), reply(VALID)])
+    assert result.returned == VALID and len(client.prompts) == 2
+    assert "looks too tight" in client.prompts[1]
+    assert result.attempts[1]["role"] == "unproven"
+
+
+def test_proven_claim_is_returned_without_another_call():
+    result, client = run_proof([reply(PROVEN)])
+    assert result.returned == PROVEN and len(client.prompts) == 1
+
+
+def test_a_second_unproven_claim_is_returned_as_is():
+    result, client = run_proof([reply(UNPROVEN), reply(UNPROVEN)])
+    assert result.returned == UNPROVEN and len(client.prompts) == 2
+
+
+def test_proof_retry_ignores_the_checker():
+    result, client = run_proof([reply(BROKEN)])
+    assert result.returned == BROKEN and len(client.prompts) == 1
