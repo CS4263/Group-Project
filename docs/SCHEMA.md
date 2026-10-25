@@ -2,15 +2,17 @@
 
 This file describes the format of the files in `input/` and `output/`.
 
-- `input/case_NNN.json` and `input/impossible_NNN.json` are the test cases given to a solver.
-- `output/case_NNN.json` and `output/impossible_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
+- `input/case_NNN.json` are the test cases given to a solver.
+- `output/case_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
+
+Each case is a constraint satisfaction problem (CSP): a solver must find **any** plan that meets every rule. Travel is not optimised or scored.
 
 ## Conventions
 
 - **Times** are integer **minutes since midnight** (`540` = 09:00). Every time falls within one day, from `0` (00:00) to `1440` (24:00).
 - **Days** are given by list position: index `0` is Day 1. Times are never pushed past 1440 to mean a later day.
 - **Travel times and durations** are integer minutes.
-- The `id` field inside each `case_NNN` file still holds the original generator name, for example `T1_d1_n10_b008_dur60_a`. The case number comes from the file name. In `impossible_NNN` files, `id` is the file name.
+- The `id` field inside each `case_NNN` file still holds the original generator name, for example `d5_n40_01_b` or `T4_d5_n40_b04_dur30_c`. The case number comes from the file name.
 
 ---
 
@@ -67,7 +69,7 @@ This file describes the format of the files in `input/` and `output/`.
 | `constraints.ordering` | list or `null` | `{before, after}` pairs. `before` must be visited earlier in the trip: earlier on the same day, or on an earlier day. `null` = off (never `[]`). |
 | `constraints.max_leg_travel` | int or `null` | Maximum minutes for any single leg, hotel legs included. `null` = off. |
 | `constraints.min_rest` | int or `null` | Minimum rest, taken in one block between two visits, on each day that has 2 or more visits. The block may run longer. The night between days does not count. `null` = off. |
-| `constraints.max_wait` | int or `null` | Maximum minutes the traveller may wait at a POI before it opens. `null` = off = **no waiting allowed**. `null` in every current case. |
+| `constraints.max_wait` | int or `null` | Maximum minutes the traveller may wait at a POI before it opens. `null` = off = **no waiting allowed**. `null` in every current case. Kept because `llm_solution/checker.py` and `llm_solution/prompts.py` read it. |
 
 All four constraint keys are always present. A constraint is on when its value is not `null`.
 
@@ -89,7 +91,9 @@ The level is not stored. It is read from which constraints are set:
 3. **No waiting.** The traveller must arrive at or after `open`. Arriving early makes the plan invalid.
 4. A visit must start at or after `open` and **end at or before `close`**.
 5. **No lingering.** The traveller leaves each POI as soon as the visit ends. On each day the only flexible pauses are the hotel departure time and, when `min_rest` is on, the one rest block.
-6. **Objective:** minimise total travel minutes, summed over all days. Waiting and rest are not counted.
+6. Every constraint that is on holds.
+
+**Goal:** return any plan that meets rules 1–6. There is no objective: total travel is not minimised or scored.
 
 ---
 
@@ -97,29 +101,11 @@ The level is not stored. It is read from which constraints are set:
 
 The answer key for the input file with the same number.
 
-Solvable:
-
 ```json
 {
   "id": "inst_001",
   "solvable": true,
-  "infeasibility_type": null,
-  "planted_plan": [["P2", "P1"], ["P3"]],
-  "best_travel": 120,
-  "conflict_pois": null
-}
-```
-
-Unsolvable:
-
-```json
-{
-  "id": "inst_150",
-  "solvable": false,
-  "infeasibility_type": "window_clash",
-  "planted_plan": null,
-  "best_travel": null,
-  "conflict_pois": ["P4", "P7"]
+  "infeasibility_type": null
 }
 ```
 
@@ -128,36 +114,27 @@ Unsolvable:
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string | Same as the input file's `id`. |
-| `solvable` | bool | Whether a valid plan exists. |
-| `infeasibility_type` | string or `null` | Why no plan exists: `order_vs_window`, `order_cycle`, `window_clash`, `day_capacity`, or `always_closed`. `null` if solvable. |
-| `planted_plan` | string[][] or `null` | One valid plan: a list of `meta.days` per-day routes in day order. Each route lists POI ids in visiting order, with the hotel implied at both ends. An empty day is `[]`. It proves the case is solvable but is **not necessarily optimal**. `null` if unsolvable. |
-| `best_travel` | int or `null` | Lowest valid total travel, summed over all days. Use it as the reference for optimality gaps. `null` if unsolvable. |
-| `conflict_pois` | string[] or `null` | The POIs that make the case unsolvable. `null` if solvable. |
+| `solvable` | bool | Whether a valid plan exists. `true` in every current case. |
+| `infeasibility_type` | string or `null` | Why no plan exists, for an unsolvable case. `null` if solvable, which is every current case. |
 
-**Gap** = `(solver travel − best_travel) / best_travel`. Score optimality by travel only. Never compare routes, since several plans can tie on travel.
+The answer key holds no plan. Many plans can be valid, so score a solver's plan by checking it against the rules above.
+
+Removed from the earlier (optimisation) format: `planted_plan`, `best_travel` and `conflict_pois`.
 
 ---
 
 ## 3. Current cases
 
-| Cases | Tier | Days | POIs | Count |
+All 39 cases have 5 days and 40 POIs, are solvable, and pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
+
+| Cases | Source | Visits | Count |
+|---|---|---|---|
+| `case_001`–`case_015` | 4 base instances (`d5_n40_01`–`04`), each at levels a–d except `d5_n40_03` at level d | 30 and 60 min mixed | 15 |
+| `case_016`–`case_028` | Earlier 5-day cases (`T4_d5_n40_*`) that pass the same gate | 30 or 60 min | 13 |
+| `case_029`–`case_039` | 3 more base instances (`d5_n40_05`–`07`), each at levels a–d except `d5_n40_07` at level d | 30 and 60 min mixed | 11 |
+
+| Level | a | b | c | d |
 |---|---|---|---|---|
-| `case_001`–`case_016` | T1 | 1 | 10 or 15 | 16 |
-| `case_017`–`case_040` | T2 | 2 | 15 | 24 |
-| `case_041`–`case_072` | T3 | 3 | 24 | 32 |
+| Cases | 10 | 11 | 9 | 9 |
 
-- All 72 `case_NNN` cases are solvable.
-- Half the cases use 30-minute visits and half use 60-minute visits.
-- Levels a–d are all present in every tier.
-
-### Unsolvable cases
-
-Built by `scripts/make_impossible.py`; see [IMPOSSIBLE.md](IMPOSSIBLE.md) for the full table. Each one copies a solvable case and plants one conflict. The script asserts why the conflict cannot be satisfied.
-
-| Cases | Type | Planted conflict |
-|---|---|---|
-| `impossible_001`–`004` | `always_closed` | A POI is `null` on every day, or its window is shorter than its visit |
-| `impossible_005`–`008` | `window_clash` | Two POIs share one tight window, so neither visiting order fits |
-| `impossible_009`–`011` | `order_vs_window` | An ordering rule or chain that the windows or open days contradict |
-| `impossible_012` | `order_cycle` | `A before B` and `B before A` |
-| `impossible_013`–`016` | `day_capacity` | Travel is scaled up so visits plus the minimum travel exceed the days, or 6 × 60 min of visits must fit a 240-min window |
+In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_016`–`case_028` have varied windows.

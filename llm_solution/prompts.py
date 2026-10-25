@@ -8,6 +8,9 @@ Prompt versions:
 - v4: v2 with the infeasibility rule rewritten, so the model claims
   infeasibility only with a specific contradiction and otherwise returns its
   best complete itinerary.
+- v5: v4 for the constraint satisfaction cases: the travel objective is
+  replaced by the goal of any valid itinerary, and the example no longer
+  totals its travel.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -18,7 +21,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -35,6 +38,11 @@ Rules (all times are integer minutes since midnight, 540 = 09:00):
 If no valid itinerary exists, say so instead of returning an invalid one."""
 
 INFEASIBLE_RULE = "If no valid itinerary exists, say so instead of returning an invalid one."
+
+OBJECTIVE_RULE = "10. Objective: among valid itineraries, minimise total travel minutes summed over all days."
+
+GOAL_RULE = """\
+10. Goal: any itinerary that meets rules 1 to 9 is a correct answer. Total travel is not scored, but every travel minute uses time a day needs for visits, so prefer short legs when days are full."""
 
 STRICT_INFEASIBLE_RULE = """\
 Answer "infeasible" only if you can name a specific contradiction, such as ordering rules that form a cycle, or POIs whose windows, durations and travel times cannot all fit into the days they are open. Not having found a plan yet is not a contradiction: try other day assignments and orders, and if you still have no valid itinerary, return your best complete itinerary instead."""
@@ -92,6 +100,8 @@ P2 is open only on Day 1 and P3 only on Day 2, so P1 must share a day with one o
 Day 1: leave at 505, arrive at P2 at 505 + 35 = 540 (opens 540), visit 540 to 600. Rest 600 to 660 (60 minutes). Travel 15 to P1, arrive 675, visit 675 to 735 (closes 1020). Return 735 + 20 = 755.
 Day 2: leave at 935, arrive at P3 at 935 + 25 = 960 (opens 960), visit 960 to 1020. Return 1020 + 25 = 1045.
 Every leg is at most 35, within the limit of 40. Total travel 35 + 15 + 20 + 25 + 25 = 120."""
+
+EXAMPLE_TRAVEL_TOTAL = " Total travel 35 + 15 + 20 + 25 + 25 = 120."
 
 EXAMPLE_ANSWER = {
     "status": "plan",
@@ -152,15 +162,18 @@ def render(instance: dict, version: str) -> str:
 
 
 def system_prompt(version: str, code_times: bool) -> str:
-    rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version == "v4" else RULES
+    rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
+    if version == "v5":
+        rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version == "v5" else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
-             + "\n\nReasoning:\n" + EXAMPLE_REASONING + "\n\nAnswer:\n" + json.dumps(answer))
+             + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":
         text += "\n\n" + APPROACH
     return text

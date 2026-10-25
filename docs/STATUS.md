@@ -16,11 +16,99 @@ Code and usage: `llm_solution/README.md`.
   | `v2` | `v1` with a readable instance layout (labelled travel rows, latest start per POI and day) and one solved example |
   | `v3` | `v2` plus a planning approach in words |
   | `v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete plan |
+  | `v5` | `v4` for the constraint satisfaction cases: the travel objective is replaced by "any itinerary that meets the rules is correct", with a hint to prefer short legs when days are full |
 
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 43 tests, none of which call a model.
+- **Tests.** 45 tests, none of which call a model.
+
+### Constraint satisfaction cases
+
+The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 39 cases, all with 5 days and 40 POIs, all solvable. They fall into two families:
+
+| | Family A: `case_001` to `case_015`, `case_029` to `case_039` (26 cases) | Family B: `case_016` to `case_028` (13 cases) |
+|---|---|---|
+| Opening hours | One window shared by every POI in a case (09:00 to a close between 17:00 and 18:07) | About 40 different windows per case |
+| Closed days | Each POI is open about 2.1 to 2.6 of the 5 days | Each POI is open 4 or 5 days |
+| Visits | 30 and 60 minutes mixed, 1,620 to 1,890 minutes in total | All 30 or all 60 minutes, 1,200 or 2,400 minutes in total |
+| Spare time | Visits fill about 70% of the open hours | Much looser |
+
+A plan counts as correct when the checker finds every rule met. Scoring has no gap, since the answer keys hold no plan or travel figure.
+
+Setup: `schema_retry` (schema output and checker feedback with up to 5 retries), prompt `v5`, `claude-sonnet-5-5` at low effort, through the API, 1 run per case, calls one at a time.
+
+| Cases | Correct | Correct on the first call | Wall time | Output tokens | Cost |
+|---|---|---|---|---|---|
+| Family A (26) | 26 of 26 | 25 of 26 | median 33s, range 26s to 111s | median 5.0k | $2.14 |
+| Family B (13) | 13 of 13 | 13 of 13 | median 125s, range 73s to 456s | median 16.5k | $3.12 |
+| All (39) | **39 of 39** | 38 of 39 | median 36s | | $5.26 |
+
+Per case:
+
+| Cases | Wall times |
+|---|---|
+| Family A, levels a to c | 26s to 41s |
+| Family A, level d | 33s to 54s, except case_015 at 111s: the first plan left out a POI, and the checker feedback fixed it on the next call |
+| Family B, levels a and b | 73s to 158s |
+| Family B, levels c and d | 75s to 456s; the level d cases are the slowest (160s, 209s, 260s, 456s) |
+
+Every case (Ord is the number of ordering rules; Calls is the number of model calls, so 1 means valid on the first call; Travel is the plan's total travel minutes, recorded but not scored):
+
+| Case | Family | Level | Ord | Max leg | Rest | Result | Calls | Wall time | Output tokens | Travel | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| case_001 | A | a | 0 | off | off | valid | 1 | 31s | 4.7k | 326 | $0.08 |
+| case_002 | A | b | 2 | off | off | valid | 1 | 28s | 4.1k | 313 | $0.07 |
+| case_003 | A | c | 1 | 27 | off | valid | 1 | 41s | 5.9k | 347 | $0.09 |
+| case_004 | A | d | 1 | 27 | 10 | valid | 1 | 36s | 5.3k | 310 | $0.08 |
+| case_005 | A | a | 0 | off | off | valid | 1 | 31s | 4.5k | 347 | $0.07 |
+| case_006 | A | b | 1 | off | off | valid | 1 | 31s | 4.3k | 386 | $0.07 |
+| case_007 | A | c | 1 | 25 | off | valid | 1 | 41s | 6.1k | 385 | $0.09 |
+| case_008 | A | d | 1 | 25 | 5 | valid | 1 | 54s | 7.7k | 373 | $0.10 |
+| case_009 | A | a | 0 | off | off | valid | 1 | 37s | 5.4k | 374 | $0.08 |
+| case_010 | A | b | 2 | off | off | valid | 1 | 35s | 5.3k | 369 | $0.08 |
+| case_011 | A | c | 1 | 28 | off | valid | 1 | 32s | 4.8k | 358 | $0.08 |
+| case_012 | A | a | 0 | off | off | valid | 1 | 33s | 4.9k | 357 | $0.08 |
+| case_013 | A | b | 2 | off | off | valid | 1 | 35s | 5.0k | 338 | $0.08 |
+| case_014 | A | c | 1 | 27 | off | valid | 1 | 31s | 4.4k | 333 | $0.07 |
+| case_015 | A | d | 1 | 18 | 46 | valid | 2 | 111s | 14.6k | 412 | $0.20 |
+| case_016 | B | b | 1 | off | off | valid | 1 | 93s | 12.1k | 600 | $0.15 |
+| case_017 | B | a | 0 | off | off | valid | 1 | 158s | 21.0k | 741 | $0.24 |
+| case_018 | B | b | 2 | off | off | valid | 1 | 142s | 19.1k | 680 | $0.22 |
+| case_019 | B | d | 2 | 26 | 35 | valid | 1 | 260s | 33.8k | 688 | $0.37 |
+| case_020 | B | d | 3 | 30 | 39 | valid | 1 | 456s | 61.9k | 713 | $0.65 |
+| case_021 | B | a | 0 | off | off | valid | 1 | 76s | 10.0k | 648 | $0.13 |
+| case_022 | B | b | 1 | off | off | valid | 1 | 73s | 9.5k | 648 | $0.12 |
+| case_023 | B | c | 1 | 25 | off | valid | 1 | 124s | 16.5k | 671 | $0.19 |
+| case_024 | B | d | 1 | 25 | 190 | valid | 1 | 160s | 21.4k | 620 | $0.24 |
+| case_025 | B | a | 0 | off | off | valid | 1 | 125s | 16.0k | 725 | $0.19 |
+| case_026 | B | b | 2 | off | off | valid | 1 | 109s | 14.0k | 649 | $0.17 |
+| case_027 | B | c | 2 | 29 | off | valid | 1 | 75s | 9.9k | 652 | $0.13 |
+| case_028 | B | d | 2 | 29 | 81 | valid | 1 | 209s | 28.3k | 737 | $0.31 |
+| case_029 | A | a | 0 | off | off | valid | 1 | 26s | 3.9k | 332 | $0.07 |
+| case_030 | A | b | 1 | off | off | valid | 1 | 35s | 5.0k | 393 | $0.08 |
+| case_031 | A | c | 1 | 40 | off | valid | 1 | 34s | 5.0k | 383 | $0.08 |
+| case_032 | A | d | 1 | 28 | 10 | valid | 1 | 39s | 5.8k | 374 | $0.09 |
+| case_033 | A | a | 0 | off | off | valid | 1 | 33s | 5.0k | 334 | $0.08 |
+| case_034 | A | b | 1 | off | off | valid | 1 | 32s | 4.5k | 348 | $0.07 |
+| case_035 | A | c | 1 | 42 | off | valid | 1 | 35s | 5.1k | 325 | $0.08 |
+| case_036 | A | d | 1 | 22 | 5 | valid | 1 | 33s | 5.0k | 346 | $0.08 |
+| case_037 | A | a | 0 | off | off | valid | 1 | 29s | 4.5k | 346 | $0.07 |
+| case_038 | A | b | 2 | off | off | valid | 1 | 30s | 4.5k | 336 | $0.07 |
+| case_039 | A | c | 1 | 29 | off | valid | 1 | 29s | 4.1k | 371 | $0.07 |
+
+Findings on these cases:
+
+1. **Correctness is not the problem.** Every case ended with a valid plan, and only one needed a retry. With these cases the safeguards beyond the checker have little to add.
+2. **Speed depends on the family, not on how tight the time is.** Family A fills about 70% of the open hours yet takes about 33s, because every POI shares one window and the arrival checks are simple. Family B has much more spare time but takes about 4 times longer, because each POI has its own window on each day.
+3. **Time follows output tokens, almost all of it hidden thinking.** Family B used about 3 times the output tokens of family A, and case_020 alone used 62k.
+4. **Comparison with the classical side.** `docs/SCHEMA.md` states that CP-SAT with 1 worker needs a median of at least 30s on every case. On that reference the LLM matches it on family A and is slower on family B. The classical solver's own times on these cases still need to be measured in the same way.
+
+Raw results: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
+
+### Earlier optimisation cases
+
+Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced.
 
 ### Test conditions
 
@@ -103,9 +191,9 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 
 ### Next
 
-- Narrow the gap: try the improvement call at a higher effort than the first plan, or more than one improvement round.
-- Reduce false infeasibility: for example, ask the model once more for a complete plan whenever it claims infeasibility, and only accept the claim if it repeats it.
-- Run the hill-climbing baseline on the same 30 cases for a direct comparison.
+- Run the classical solver on the 39 cases, timed the same way, so speed can be compared case by case.
+- Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
+- Build harder or more realistic variants of the cases, since the current ones leave little room for the safeguards to show an effect.
 
 ### Open questions
 
