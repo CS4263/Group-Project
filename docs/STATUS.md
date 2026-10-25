@@ -149,6 +149,17 @@ Same LLM setup as above (`schema`, `v5`, `claude-sonnet-5-5` at low effort, API,
 
 Sonnet used 276k input and 162k output tokens, about $2.17.
 
+Sonnet wall time by outcome:
+
+| Outcome | Cases | Median | Range |
+|---|---|---|---|
+| Valid | 6 | 97s | 57s to 202s |
+| Invalid | 2 | 157s | 124s to 190s |
+| False infeasible | 12 | 13s | 9s to 85s |
+| All | 20 | 15s | 9s to 202s, 1224s in total |
+
+Every valid plan arrived well inside the CSP solver's 600s limit, on cases where the solver timed out.
+
 Findings on these cases:
 
 1. **The two solvers fail in opposite ways.** The CSP solver never gives a wrong answer but runs out of time on 19 of 20; Sonnet always answers, the valid plans within 57s to 202s, but 14 of its 20 answers are wrong. They found plans on different cases, so together they solve 7 of 20.
