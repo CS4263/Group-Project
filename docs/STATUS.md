@@ -25,7 +25,7 @@ Code and usage: `llm_solution/README.md`.
 
 ### Constraint satisfaction cases
 
-The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 39 cases, all with 5 days and 40 POIs, all solvable. They fall into two families:
+The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 59 cases, all with 5 days and 40 POIs, all solvable. `case_001` to `case_039` fall into two families, and `case_040` to `case_059` are hard cases built from family A (see [Hard cases](#hard-cases-case_040-to-case_059)):
 
 | | Family A: `case_001` to `case_015`, `case_029` to `case_039` (26 cases) | Family B: `case_016` to `case_028` (13 cases) |
 |---|---|---|
@@ -106,9 +106,55 @@ Findings on these cases:
 
 Raw results: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
 
+### Hard cases (case_040 to case_059)
+
+Family A's rules at their tightest, aimed at the features of the cases the CSP solver could not solve: 3 ordering rules, at least 2 of them with the two POIs on different days; `max_leg_travel` equal to the longest leg of a planted plan; `min_rest` equal to the longest rest that plan can take on every day (38 to 74 min). A planted plan proves each case solvable; it is kept outside this repo. CP-SAT (1 worker, seed 0) found no plan within 600s on any of them.
+
+Same LLM setup as above (`schema_retry`, `v5`, `claude-sonnet-5-5` at low effort, API, 1 run per case). The CSP solver is `solution.py` at commit b925953, with a 600s limit.
+
+| | CSP solver | Sonnet |
+|---|---|---|
+| Valid plan | 1 (case_050, 72s) | 9 |
+| False infeasible | 0 | 11 |
+| No answer (time limit) | 19 | 0 |
+
+| Case | CSP solver | Sonnet | Calls | Wall time | Output tokens | Travel |
+|---|---|---|---|---|---|---|
+| case_040 | timeout | false infeasible | 1 | 85s | 10.7k | |
+| case_041 | timeout | false infeasible | 1 | 10s | 1.2k | |
+| case_042 | timeout | false infeasible | 1 | 14s | 1.5k | |
+| case_043 | timeout | valid | 6 | 617s | 75.3k | 341 |
+| case_044 | timeout | valid | 1 | 82s | 11.2k | 306 |
+| case_045 | timeout | false infeasible | 1 | 14s | 1.5k | |
+| case_046 | timeout | false infeasible | 1 | 14s | 1.3k | |
+| case_047 | timeout | valid | 1 | 100s | 13.9k | 339 |
+| case_048 | timeout | false infeasible | 1 | 11s | 1.0k | |
+| case_049 | timeout | valid | 1 | 60s | 8.8k | 315 |
+| case_050 | valid, 72s | false infeasible | 1 | 11s | 1.2k | |
+| case_051 | timeout | valid | 1 | 71s | 10.6k | 345 |
+| case_052 | timeout | false infeasible | 1 | 13s | 1.2k | |
+| case_053 | timeout | false infeasible | 1 | 11s | 1.1k | |
+| case_054 | timeout | valid | 1 | 67s | 9.5k | 350 |
+| case_055 | timeout | valid | 1 | 105s | 14.6k | 341 |
+| case_056 | timeout | valid | 1 | 151s | 21.1k | 353 |
+| case_057 | timeout | valid | 1 | 59s | 8.7k | 360 |
+| case_058 | timeout | false infeasible | 1 | 8s | 0.8k | |
+| case_059 | timeout | false infeasible | 1 | 10s | 1.1k | |
+
+Sonnet used 351k input and 196k output tokens, about $2.66.
+
+Findings on these cases:
+
+1. **The two solvers fail in opposite ways.** The CSP solver never gives a wrong answer but runs out of time; Sonnet always answers within minutes but 11 of its 20 answers are wrong. Where one found a plan the other did not, so together they solve 10 of 20.
+2. **Sonnet gives up almost without trying.** Most false infeasibility claims take about 10s and 1k output tokens, against 60s to 150s and 9k to 21k for a valid plan. The reasons are rough capacity estimates, not a found contradiction (case_040: "Not proven. This is a capacity-based judgement").
+3. **Retries never reach these claims.** `schema_retry` retries only invalid plans, so every claim stands on the first call. case_043 is the only case that used retries, needing 6 calls to reach a valid plan.
+4. **What makes a case hard for the CSP solver:** more ordering rules across days, a long rest and a short leg limit. The solver fills days in order and only notices an ordering rule is broken once the later POI is placed, so a wrong choice on an early day is found days later.
+
+The case files and runs that made them are in the `pilot_v6/` folder outside this repo (`generate_hard_b.py`, `replace_hard_b.py`, `_zr_hard_b/`, `_llm_hard_b/`).
+
 ### Earlier optimisation cases
 
-Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced.
+Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced. Case numbers in this section refer to that earlier set, not to the current files: for example, case_052 here is a 3-day case, not today's case_052.
 
 ### Test conditions
 
@@ -191,9 +237,10 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 
 ### Next
 
-- Run the classical solver on the 39 cases, timed the same way, so speed can be compared case by case.
+- Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
+- Let the workflow challenge an infeasibility claim (for example, one retry stating that a plan exists), since false infeasibility is Sonnet's only failure on the hard cases.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
-- Build harder or more realistic variants of the cases, since the current ones leave little room for the safeguards to show an effect.
+- Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
 ### Open questions
 

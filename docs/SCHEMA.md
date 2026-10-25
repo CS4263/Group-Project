@@ -126,19 +126,22 @@ Removed from the earlier (optimisation) format: `planted_plan`, `best_travel` an
 
 ## 3. Current cases
 
-All 39 cases have 5 days and 40 POIs, are solvable, and pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
+All 59 cases have 5 days and 40 POIs and are solvable. `case_001`–`case_039` pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
 
 | Cases | Source | Visits | Count |
 |---|---|---|---|
 | `case_001`–`case_015` | 4 base instances (`d5_n40_01`–`04`), each at levels a–d except `d5_n40_03` at level d | 30 and 60 min mixed | 15 |
 | `case_016`–`case_028` | Earlier 5-day cases (`T4_d5_n40_*`) that pass the same gate | 30 or 60 min | 13 |
 | `case_029`–`case_039` | 3 more base instances (`d5_n40_05`–`07`), each at levels a–d except `d5_n40_07` at level d | 30 and 60 min mixed | 11 |
+| `case_040`–`case_059` | Hard cases (`d5_n40_hb*_d`), all at level d | 30 and 60 min mixed | 20 |
 
 | Level | a | b | c | d |
 |---|---|---|---|---|
-| Cases | 10 | 11 | 9 | 9 |
+| Cases | 10 | 11 | 9 | 29 |
 
-In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_016`–`case_028` have varied windows.
+In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_040`–`case_059` also have one window per case, from 09:00 to a close between 16:11 and 17:17. `case_016`–`case_028` have varied windows.
+
+`case_040`–`case_059` are built to be hard. Each has 3 ordering rules (at least 2 with the two POIs on different days of the planted plan), `max_leg_travel` set to the planted plan's longest leg, and `min_rest` set to the longest rest the planted plan can take on every day (at least 38 min). CP-SAT (1 worker, seed 0) found no plan within 600 s on any of them, so solvability is proven by a planted plan, which is kept outside this repo. The CSP solver (`solution.py`, commit b925953) found a plan within 600 s on only `case_050` (72 s).
 
 ## 4. Impossible cases
 
