@@ -1,0 +1,195 @@
+"""Workflow control logic, driven by a scripted fake client instead of a model."""
+
+import copy
+import json
+
+import pytest
+
+from llm_solution import prompts
+from llm_solution.evaluate import run_one
+from llm_solution.llm_client import CallFailed, LLMResponse
+from llm_solution.parser import parse_response
+from llm_solution.tests.test_checker import INSTANCE, VALID
+from llm_solution.timing import expand
+from llm_solution.workflow import CONFIGS, Config, Planner
+
+BROKEN = copy.deepcopy(VALID)
+BROKEN["days"][1]["stops"] = []  # P3 never visited
+OTHER_ROUTE = copy.deepcopy(BROKEN)
+OTHER_ROUTE["days"][0]["stops"].reverse()
+
+
+def reply(obj) -> str:
+    return "Reasoning...\n```json\n" + json.dumps(obj) + "\n```"
+
+
+class FakeClient:
+    def __init__(self, texts):
+        self.texts = list(texts)
+        self.prompts = []
+
+    def call(self, system, user, json_schema=None):
+        self.prompts.append(user)
+        return LLMResponse(self.texts.pop(0), None, "fake", 1.0, 10, 5)
+
+
+def run(config, texts):
+    client = FakeClient(texts)
+    return Planner(client, CONFIGS[config]).run(INSTANCE), client
+
+
+def test_baseline_returns_whatever_the_model_says():
+    result, _ = run("baseline", [reply(BROKEN)])
+    assert result.returned == BROKEN and result.abstain_reason is None
+
+
+def test_planner_never_sees_instance_id():
+    instance = dict(INSTANCE, id="T1_d1_n10_b008_dur60_a")
+    client = FakeClient([reply(VALID)])
+    Planner(client, CONFIGS["baseline"]).run(instance)
+    assert "T1_d1" not in client.prompts[0]
+
+
+def test_checker_reject_withholds_invalid():
+    result, _ = run("checker_reject", [reply(BROKEN)])
+    assert result.returned is None and result.abstain_reason == "checker_rejected"
+
+
+def test_checker_retry_feeds_violations_back():
+    result, client = run("checker_retry", [reply(BROKEN), reply(VALID)])
+    assert result.returned == VALID
+    assert "P3 is never visited." in client.prompts[1]
+
+
+def test_checker_retry_abstains_after_cap():
+    result, client = run("checker_retry", [reply(BROKEN)] * 6)
+    assert result.abstain_reason == "checker_rejected" and len(client.prompts) == 6
+
+
+def test_infeasible_claim_is_returned_not_retried():
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P1"]}
+    result, client = run("checker_retry", [reply(claim)])
+    assert result.returned == claim and len(client.prompts) == 1
+
+
+def test_self_verify_uses_revision():
+    review = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": VALID}
+    ok = {"verdict": "correct", "issues": [], "revised": VALID}
+    result, _ = run("self_verify", [reply(BROKEN), reply(review), reply(ok)])
+    assert result.returned == VALID
+
+
+def test_self_consistency_majority():
+    result, _ = run("self_consistency", [reply(VALID)] * 3 + [reply(BROKEN)] * 2)
+    assert result.returned == VALID
+
+
+def test_self_consistency_abstains_without_majority():
+    texts = [reply(VALID)] * 2 + [reply(BROKEN)] * 2 + [reply(OTHER_ROUTE)]
+    result, _ = run("self_consistency", texts)
+    assert result.abstain_reason == "no_agreement"
+
+
+def test_code_response_is_rejected():
+    obj, error = parse_response("```python\nprint(1)\n```\n" + reply(VALID), None)
+    assert obj is None and "code" in error
+
+
+def test_code_times_expands_choices_into_full_itinerary():
+    compact = {
+        "status": "plan",
+        "days": [{"depart": 505, "order": ["P2", "P1"], "rest": {"after": "P2", "minutes": 60}},
+                 {"depart": 935, "order": ["P3"], "rest": None}],
+        "reason": None, "conflict_pois": None,
+    }
+    client = FakeClient([reply(compact)])
+    result = Planner(client, Config(code_times=True)).run(INSTANCE)
+    assert result.returned == VALID
+
+
+def test_code_times_rejects_unknown_poi():
+    plan, error = expand(INSTANCE, {"status": "plan", "days": [{"depart": 0, "order": ["P9"], "rest": None}]})
+    assert plan is None and "P9" in error
+
+
+def test_v1_prompt_unchanged():
+    assert prompts.plan_prompt(INSTANCE, "v1", False).startswith("Instance:\n{")
+    assert "Worked example" not in prompts.system_prompt("v1", False)
+
+
+def test_v2_and_v3_render_readable_instance():
+    text = prompts.render(INSTANCE, "v2")
+    assert "P2 60 min: Day 1 540 to 720 (latest start 660); Day 2 closed" in text
+    assert "H: P1 20, P2 35, P3 25" in text
+    assert "Worked example" in prompts.system_prompt("v2", False)
+    assert "Suggested approach" in prompts.system_prompt("v3", True)
+    assert "Suggested approach" not in prompts.system_prompt("v2", True)
+
+
+class FailingClient:
+    def call(self, system, user, json_schema=None):
+        raise CallFailed("You've hit your monthly spend limit")
+
+
+def test_call_failure_stops_run_without_saving(tmp_path):
+    planner = Planner(FailingClient(), CONFIGS["checker_retry"])
+    with pytest.raises(CallFailed):
+        run_one(planner, "case_001", 0, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_v4_is_v2_with_only_the_infeasibility_rule_changed():
+    v2, v4 = prompts.system_prompt("v2", False), prompts.system_prompt("v4", False)
+    assert prompts.INFEASIBLE_RULE in v2 and prompts.INFEASIBLE_RULE not in v4
+    assert v4 == v2.replace(prompts.INFEASIBLE_RULE, prompts.STRICT_INFEASIBLE_RULE)
+    assert prompts.render(INSTANCE, "v4") == prompts.render(INSTANCE, "v2")
+
+
+# Valid but longer than VALID: P1 moves to Day 2 (travel 145 against 120).
+WORSE = {
+    "status": "plan",
+    "days": [
+        {"depart": 505, "stops": [{"poi": "P2", "start": 540, "end": 600}], "rest": None, "return": 635},
+        {"depart": 870,
+         "stops": [{"poi": "P1", "start": 890, "end": 950}, {"poi": "P3", "start": 1040, "end": 1100}],
+         "rest": {"after": "P1", "start": 950, "end": 1010}, "return": 1125},
+    ],
+    "reason": None,
+    "conflict_pois": None,
+}
+
+
+def test_improve_keeps_a_shorter_valid_plan():
+    result, client = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    assert result.returned == VALID
+    assert "uses 145 travel minutes" in client.prompts[1]
+
+
+def test_improve_keeps_original_when_revision_is_invalid():
+    result, _ = run("schema_retry_improve", [reply(WORSE), reply(BROKEN)])
+    assert result.returned == WORSE
+
+
+def test_improve_prompt_demands_a_different_plan_and_shows_its_own_breakdown():
+    _, client = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    prompt = client.prompts[1]
+    assert "Do not return the same itinerary" in prompt
+    assert "return the same itinerary." not in prompt
+    assert "Travel per day: Day 1 70, Day 2 75" in prompt
+    assert "Longest legs: Day 1 H to P2 35 min; Day 1 P2 to H 35 min" in prompt
+
+
+def test_improve_attempt_is_tagged_with_its_prompt_version():
+    result, _ = run("schema_retry_improve", [reply(WORSE), reply(VALID)])
+    assert result.attempts[-1]["prompt_version"] == "v1+improve_v2"
+
+
+def test_impossible_cases_are_listed_and_scored_as_unsolvable():
+    from llm_solution.evaluate import parse_cases, score
+    from llm_solution.schemas import load_answer, load_instance
+    assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
+    assert len(parse_cases(None, "impossible")) == 16
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P1"]}
+    run = {"returned": claim, "abstain_reason": None, "attempts": []}
+    instance, answer = load_instance("impossible_001"), load_answer("impossible_001")
+    assert score(instance, answer, run)["outcome"] == "correct_infeasible"
