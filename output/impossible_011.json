@@ -1,0 +1,5 @@
+{
+  "id": "impossible_011",
+  "solvable": false,
+  "infeasibility_type": "order_vs_window"
+}

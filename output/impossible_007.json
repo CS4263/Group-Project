@@ -1,0 +1,5 @@
+{
+  "id": "impossible_007",
+  "solvable": false,
+  "infeasibility_type": "window_clash"
+}

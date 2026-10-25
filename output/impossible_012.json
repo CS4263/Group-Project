@@ -1,0 +1,5 @@
+{
+  "id": "impossible_012",
+  "solvable": false,
+  "infeasibility_type": "order_cycle"
+}

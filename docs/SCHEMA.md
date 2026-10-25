@@ -3,7 +3,8 @@
 This file describes the format of the files in `input/` and `output/`.
 
 - `input/case_NNN.json` are the test cases given to a solver.
-- `output/case_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
+- `input/impossible_NNN.json` are 16 unsolvable cases in the same format. See [IMPOSSIBLE.md](IMPOSSIBLE.md).
+- `output/case_NNN.json` and `output/impossible_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
 
 Each case is a constraint satisfaction problem (CSP): a solver must find **any** plan that meets every rule. Travel is not optimised or scored.
 
@@ -114,8 +115,8 @@ The answer key for the input file with the same number.
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string | Same as the input file's `id`. |
-| `solvable` | bool | Whether a valid plan exists. `true` in every current case. |
-| `infeasibility_type` | string or `null` | Why no plan exists, for an unsolvable case. `null` if solvable, which is every current case. |
+| `solvable` | bool | Whether a valid plan exists. `true` in every `case_NNN`, `false` in every `impossible_NNN`. |
+| `infeasibility_type` | string or `null` | Why no plan exists, for an unsolvable case: `always_closed`, `window_clash`, `order_vs_window`, `order_cycle` or `day_capacity`. `null` if solvable. |
 
 The answer key holds no plan. Many plans can be valid, so score a solver's plan by checking it against the rules above.
 
@@ -138,3 +139,17 @@ All 39 cases have 5 days and 40 POIs, are solvable, and pass a CP-SAT gate: with
 | Cases | 10 | 11 | 9 | 9 |
 
 In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_016`–`case_028` have varied windows.
+
+## 4. Impossible cases
+
+`impossible_001`–`impossible_016` are unsolvable: each has one planted conflict that rules out every plan. They are smaller than the `case_NNN` files (1–3 days, 10–24 POIs) because they were built from the earlier practice set. Answer keys have `solvable: false` and an `infeasibility_type`:
+
+| Type | Cases | Count |
+|---|---|---|
+| `always_closed` | 001–004 | 4 |
+| `window_clash` | 005–008 | 4 |
+| `order_vs_window` | 009–011 | 3 |
+| `order_cycle` | 012 | 1 |
+| `day_capacity` | 013–016 | 4 |
+
+A correct answer for one of these is to report that no valid plan exists. Details and a proof for each case are in [IMPOSSIBLE.md](IMPOSSIBLE.md).
