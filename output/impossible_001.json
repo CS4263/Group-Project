@@ -1,0 +1,5 @@
+{
+  "id": "impossible_001",
+  "solvable": false,
+  "infeasibility_type": "always_closed"
+}
