@@ -260,7 +260,7 @@ The retry prompt, after the instance:
 - **What it changes.** Prompt `v7`: `v6` plus the audit rule below, appended to the rules. The output format is unchanged.
 - **What it reads.** Nothing beyond S1. It is a prompt change only; no code checks the plan.
 - **Code.** `AUDIT_RULE` in `llm_solution/prompts.py`. Run with `--config schema_proof --prompt v7`.
-- **Status.** Tried, no measurable gain (see [results](#safeguard-results)).
+- **Status.** Tried, no measurable gain (see [results](#safeguard-results)). Not kept: later safeguards build on Base + S1 + S2.
 
 The audit rule, as the model sees it:
 
