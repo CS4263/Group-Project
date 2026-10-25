@@ -1,11 +1,12 @@
-"""Independent checker: does a plan satisfy every rule in docs/SCHEMA.md?
+"""Run solution.py on the cases in input/ and check every plan it returns.
 
-Shares no code with solution.py or run_local.check_plan. Instead of their
-interval arithmetic it simulates every candidate start minute literally and
-builds a concrete timetable, so a bug in that timing logic cannot hide here.
+A plan passes if it satisfies every rule in docs/SCHEMA.md and the answer key
+output/<case>.json agrees a plan exists. Any valid plan passes: travel is not
+scored.
 
-Optimality is scored by travel only, against best_travel in the answer key
-output/<case>.json: any route that ties it is optimal.
+The checker shares no code with solution.py. Instead of its interval
+arithmetic it simulates every candidate start minute literally and builds a
+concrete timetable, so a bug in that timing logic cannot hide here.
 
 Usage, from this folder:
 
@@ -15,6 +16,8 @@ Usage, from this folder:
 
 import json
 import sys
+import time
+import traceback
 from collections import Counter
 from pathlib import Path
 
@@ -131,41 +134,52 @@ def _clock(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def run_case(solution, name, verbose):
+    """Solve one case, check the result and print it. Returns True if it passed."""
+    data = json.loads((Path("input") / name).read_text(encoding="utf-8"))
+    key_file = KEYS / name
+    key = json.loads(key_file.read_text(encoding="utf-8")) if key_file.is_file() else None
+    start = time.perf_counter()
+    result = solution.solve(data)
+    elapsed = f"{time.perf_counter() - start:7.3f}s"
+    if result["solvable"] is None:
+        print(f"{name}  {elapsed}  TIMEOUT (no plan found)")
+        return False
+    if not result["solvable"]:
+        ok = bool(key) and not key["solvable"]
+        print(f"{name}  {elapsed}  {'VALID' if ok else 'INVALID'}  reported no plan exists"
+              + (f", answer key says solvable={key['solvable']}" if key else ", no answer key"))
+        return ok
+    travel, errors, timetable = verify(data, result["plan"])
+    if key and not key["solvable"]:
+        errors.append("answer key says no plan exists")
+    print(f"{name}  {elapsed}  {'INVALID' if errors else 'VALID'}  travel {travel} (not scored)")
+    for e in errors:
+        print(f"    - {e}")
+    if verbose and timetable:
+        for d, day in enumerate(timetable):
+            stops = [f"{s} {_clock(a)}" + (f"-{_clock(b)}" if b is not None else "") for s, a, b in day or []]
+            print(f"    day {d + 1}: " + (" | ".join(stops) or "-"))
+    return not errors
+
+
 def main():
     import solution
     _self_check()
     verbose = "-v" in sys.argv
     names = [a for a in sys.argv[1:] if a != "-v"] or sorted(p.name for p in Path("input").glob("*.json"))
-    failed = optimal = 0
+    passed = 0
     for name in names:
-        data = json.loads((Path("input") / name).read_text(encoding="utf-8"))
-        key_file = KEYS / name
-        key = json.loads(key_file.read_text(encoding="utf-8")) if key_file.is_file() else None
-        result = solution.solve(data)
-        if not result["solvable"]:
-            print(f"{name}  no plan returned (solvable={result['solvable']})"
-                  + (f", answer key says solvable={key['solvable']}" if key else ", no answer key"))
-            failed += bool(key and key["solvable"] and result["solvable"] is False)
+        if not (Path("input") / name).is_file():
+            print(f"{name}  is not in input/, skipping")
             continue
-        travel, errors, timetable = verify(data, result["planted_plan"])
-        if travel is not None and travel != result["best_travel"]:
-            errors.append(f"claims travel {result['best_travel']}, plan travels {travel}")
-        failed += bool(errors)
-        gap = ""
-        if not errors and key and key["best_travel"]:
-            best = key["best_travel"]
-            optimal += travel <= best
-            gap = f", optimum {best}, gap {(travel - best) / best:.1%}"
-            gap += " (beats the answer key: key is not optimal)" if travel < best else ""
-        print(f"{name}  {'INVALID' if errors else 'VALID'}  travel {travel}{gap}")
-        for e in errors:
-            print(f"    - {e}")
-        if verbose and timetable:
-            for d, day in enumerate(timetable):
-                stops = [f"{s} {_clock(a)}" + (f"-{_clock(b)}" if b is not None else "") for s, a, b in day or []]
-                print(f"    day {d + 1}: " + (" | ".join(stops) or "-"))
-    print(f"{len(names) - failed}/{len(names)} passed, {optimal} matched the answer key's optimum")
-    sys.exit(1 if failed else 0)
+        try:
+            passed += run_case(solution, name, verbose)
+        except Exception:
+            print(f"{name}  raised:")
+            traceback.print_exc()
+    print(f"{passed}/{len(names)} passed")
+    sys.exit(0 if passed == len(names) else 1)
 
 
 if __name__ == "__main__":
