@@ -174,14 +174,16 @@ Raw results: `results/schema_claude-sonnet-5-5_low_v5/`.
 
 ### Safeguard: proof rule and unproven claim retry
 
-On the hard cases, `v5` lost 12 of 20 to false infeasibility claims built on rough capacity estimates. This safeguard makes the model say whether a claim is a proof, and asks once more when it says it is not. Code reads only the model's own fields; the checker plays no part and still only scores.
+From here on, the **base solution** is `schema` with `v5`: one schema-constrained call per case, the setup behind every result above. **Base + safeguards** is the base solution with the safeguards this branch adds, here `schema_proof` with `v6`. Both use the same model and settings, and in neither does the checker take part.
+
+On the hard cases, the base solution lost 12 of 20 to false infeasibility claims built on rough capacity estimates. This safeguard makes the model say whether a claim is a proof, and asks once more when it says it is not. Code reads only the model's own fields; the checker plays no part and still only scores.
 
 - **Prompt `v6`:** `v5` with the infeasibility rule replaced by a proof rule. A claim must name one of six proof kinds in a new `proof_kind` field (always_closed, window_too_short, window_clash, ordering_cycle, ordering_vs_hours, capacity_bound) and set a new `proven` field. A capacity bound counts only if every term is an exact sum or a guaranteed minimum, and "about", "roughly" or "looks too tight" mark an estimate. It also says that legs between nearby POIs are often much shorter than the average leg and that hotel legs can fall outside opening hours.
 - **Config `schema_proof`:** `schema` plus one more call when the model claims infeasibility without `proven` true and a proof kind. That call shows the model its own reason and asks for a complete itinerary. Whatever it returns is the answer.
 
 Same setup otherwise (`claude-sonnet-5-5` at low effort, API, one case at a time).
 
-| | `schema`, `v5` | `schema_proof`, `v6` |
+| | Base | Base + safeguards |
 |---|---|---|
 | Hard cases: valid | 6 | **18** |
 | Hard cases: invalid | 2 | 2 |
@@ -193,7 +195,7 @@ Same setup otherwise (`claude-sonnet-5-5` at low effort, API, one case at a time
 | Impossible cases: median wall time | 3.5s | 4s |
 | Impossible cases: cost | $0.29 | $0.35 |
 
-| Case | Old outcome | Old time | Improved: first call | Improved outcome | Calls | Improved time | Output tokens |
+| Case | Base outcome | Base time | Base + safeguards: first call | Base + safeguards outcome | Calls | Base + safeguards time | Output tokens |
 |---|---|---|---|---|---|---|---|
 | case_040 | valid | 84s | plan | valid | 1 | 77s | 10.6k |
 | case_041 | invalid (window_close) | 190s | plan | **valid** | 1 | 161s | 21.9k |
@@ -216,17 +218,17 @@ Same setup otherwise (`claude-sonnet-5-5` at low effort, API, one case at a time
 | case_058 | false infeasible | 14s | plan | **valid** | 1 | 162s | 22.4k |
 | case_059 | false infeasible | 13s | plan | **valid** | 1 | 80s | 11.1k |
 
-Old is `schema` with `v5`; improved is `schema_proof` with `v6`. Bold marks a case that went from wrong to valid.
+Bold marks a case that is wrong under the base solution and valid with the safeguards.
 
 - **Fixed:** 12 cases went from wrong to valid, 10 of them false infeasible and 2 invalid (case_041, case_044).
-- **Regressed:** none. All 6 cases that were valid under `v5` are still valid.
+- **Regressed:** none. All 6 cases that the base solution solved are still valid.
 - **Still wrong:** case_042 and case_046 moved from false infeasible to an invalid plan. The model now attempts a plan on them but breaks a rule (a visit shorter than its duration, and a leg over `max_leg_travel`).
 
 Findings:
 
-1. **The prompt did most of the work.** On 15 of the 20 hard cases the first `v6` call already returned a plan, including 8 of the 12 cases `v5` had given up on. 13 of those 15 plans were valid, median 82s.
-2. **The retry caught every remaining false claim.** 5 first calls still claimed infeasibility, and the model marked all 5 unproven itself. Four of them were cases `v5` had also given up on; the fifth, case_045, `v5` had solved. After the retry all 5 were valid, median 241s for both calls.
-3. **The impossible cases were not hurt.** All 16 first calls claimed infeasibility with `proven` true and a fitting proof kind, so none got a retry. impossible_014, which `v5` answered correctly with an admitted estimate, now came with a capacity bound.
+1. **The prompt did most of the work.** On 15 of the 20 hard cases the first `v6` call already returned a plan, including 8 of the 12 cases the base solution had given up on. 13 of those 15 plans were valid, median 82s.
+2. **The retry caught every remaining false claim.** 5 first calls still claimed infeasibility, and the model marked all 5 unproven itself. Four of them were cases the base solution had also given up on; the fifth, case_045, the base solution had solved. After the retry all 5 were valid, median 241s for both calls.
+3. **The impossible cases were not hurt.** All 16 first calls claimed infeasibility with `proven` true and a fitting proof kind, so none got a retry. impossible_014, which the base solution answered correctly with an admitted estimate, now came with a capacity bound.
 4. **The cost is time.** A hard case now takes a median of 122s instead of 15s, because the model actually builds plans. case_048 took 1163s and 157k output tokens on its retry, the only valid plan over the CSP solver's 600s limit.
 5. **Two plans broke a rule:** case_042 (a visit shorter than its duration) and case_046 (a leg over `max_leg_travel`). These are the kind of error a second safeguard would target next.
 6. **Prompt and retry were not measured apart.** This run turns both on together. A `schema` run with `v6` would show how much the retry adds on its own.
