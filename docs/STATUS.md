@@ -36,121 +36,141 @@ The research question changed from minimising travel to finding any valid plan, 
 
 A plan counts as correct when the checker finds every rule met. Scoring has no gap, since the answer keys hold no plan or travel figure.
 
-Setup: `schema_retry` (schema output and checker feedback with up to 5 retries), prompt `v5`, `claude-sonnet-5-5` at low effort, through the API, 1 run per case, calls one at a time.
+The checker only scores. It is not used inside the planner workflow for the results reported here, so the LLM gets no retries, no feedback and no filtering from it. Every result in this section comes from one model call per case.
 
-| Cases | Correct | Correct on the first call | Wall time | Output tokens | Cost |
-|---|---|---|---|---|---|
-| Family A (26) | 26 of 26 | 25 of 26 | median 33s, range 26s to 111s | median 5.0k | $2.14 |
-| Family B (13) | 13 of 13 | 13 of 13 | median 125s, range 73s to 456s | median 16.5k | $3.12 |
-| All (39) | **39 of 39** | 38 of 39 | median 36s | | $5.26 |
+Setup: `schema` (schema-enforced output, one call, no checker in the loop), prompt `v5`, `claude-sonnet-5-5` at low effort, through the API, 1 run per case, calls one at a time.
 
-Per case:
+| Cases | Correct | Wall time | Output tokens | Cost |
+|---|---|---|---|---|
+| Family A (26) | 25 of 26 | median 33s, range 26s to 101s | median 5.0k | $2.10 |
+| Family B (13) | 13 of 13 | median 125s, range 73s to 456s | median 16.5k | $3.12 |
+| All (39) | **38 of 39** | median 36s | | $5.22 |
 
-| Cases | Wall times |
-|---|---|
-| Family A, levels a to c | 26s to 41s |
-| Family A, level d | 33s to 54s, except case_015 at 111s: the first plan left out a POI, and the checker feedback fixed it on the next call |
-| Family B, levels a and b | 73s to 158s |
-| Family B, levels c and d | 75s to 456s; the level d cases are the slowest (160s, 209s, 260s, 456s) |
+Every case (Ord is the number of ordering rules; Travel is the plan's total travel minutes, recorded but not scored):
 
-Every case (Ord is the number of ordering rules; Calls is the number of model calls, so 1 means valid on the first call; Travel is the plan's total travel minutes, recorded but not scored):
-
-| Case | Family | Level | Ord | Max leg | Rest | Result | Calls | Wall time | Output tokens | Travel | Cost |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| case_001 | A | a | 0 | off | off | valid | 1 | 31s | 4.7k | 326 | $0.08 |
-| case_002 | A | b | 2 | off | off | valid | 1 | 28s | 4.1k | 313 | $0.07 |
-| case_003 | A | c | 1 | 27 | off | valid | 1 | 41s | 5.9k | 347 | $0.09 |
-| case_004 | A | d | 1 | 27 | 10 | valid | 1 | 36s | 5.3k | 310 | $0.08 |
-| case_005 | A | a | 0 | off | off | valid | 1 | 31s | 4.5k | 347 | $0.07 |
-| case_006 | A | b | 1 | off | off | valid | 1 | 31s | 4.3k | 386 | $0.07 |
-| case_007 | A | c | 1 | 25 | off | valid | 1 | 41s | 6.1k | 385 | $0.09 |
-| case_008 | A | d | 1 | 25 | 5 | valid | 1 | 54s | 7.7k | 373 | $0.10 |
-| case_009 | A | a | 0 | off | off | valid | 1 | 37s | 5.4k | 374 | $0.08 |
-| case_010 | A | b | 2 | off | off | valid | 1 | 35s | 5.3k | 369 | $0.08 |
-| case_011 | A | c | 1 | 28 | off | valid | 1 | 32s | 4.8k | 358 | $0.08 |
-| case_012 | A | a | 0 | off | off | valid | 1 | 33s | 4.9k | 357 | $0.08 |
-| case_013 | A | b | 2 | off | off | valid | 1 | 35s | 5.0k | 338 | $0.08 |
-| case_014 | A | c | 1 | 27 | off | valid | 1 | 31s | 4.4k | 333 | $0.07 |
-| case_015 | A | d | 1 | 18 | 46 | valid | 2 | 111s | 14.6k | 412 | $0.20 |
-| case_016 | B | b | 1 | off | off | valid | 1 | 93s | 12.1k | 600 | $0.15 |
-| case_017 | B | a | 0 | off | off | valid | 1 | 158s | 21.0k | 741 | $0.24 |
-| case_018 | B | b | 2 | off | off | valid | 1 | 142s | 19.1k | 680 | $0.22 |
-| case_019 | B | d | 2 | 26 | 35 | valid | 1 | 260s | 33.8k | 688 | $0.37 |
-| case_020 | B | d | 3 | 30 | 39 | valid | 1 | 456s | 61.9k | 713 | $0.65 |
-| case_021 | B | a | 0 | off | off | valid | 1 | 76s | 10.0k | 648 | $0.13 |
-| case_022 | B | b | 1 | off | off | valid | 1 | 73s | 9.5k | 648 | $0.12 |
-| case_023 | B | c | 1 | 25 | off | valid | 1 | 124s | 16.5k | 671 | $0.19 |
-| case_024 | B | d | 1 | 25 | 190 | valid | 1 | 160s | 21.4k | 620 | $0.24 |
-| case_025 | B | a | 0 | off | off | valid | 1 | 125s | 16.0k | 725 | $0.19 |
-| case_026 | B | b | 2 | off | off | valid | 1 | 109s | 14.0k | 649 | $0.17 |
-| case_027 | B | c | 2 | 29 | off | valid | 1 | 75s | 9.9k | 652 | $0.13 |
-| case_028 | B | d | 2 | 29 | 81 | valid | 1 | 209s | 28.3k | 737 | $0.31 |
-| case_029 | A | a | 0 | off | off | valid | 1 | 26s | 3.9k | 332 | $0.07 |
-| case_030 | A | b | 1 | off | off | valid | 1 | 35s | 5.0k | 393 | $0.08 |
-| case_031 | A | c | 1 | 40 | off | valid | 1 | 34s | 5.0k | 383 | $0.08 |
-| case_032 | A | d | 1 | 28 | 10 | valid | 1 | 39s | 5.8k | 374 | $0.09 |
-| case_033 | A | a | 0 | off | off | valid | 1 | 33s | 5.0k | 334 | $0.08 |
-| case_034 | A | b | 1 | off | off | valid | 1 | 32s | 4.5k | 348 | $0.07 |
-| case_035 | A | c | 1 | 42 | off | valid | 1 | 35s | 5.1k | 325 | $0.08 |
-| case_036 | A | d | 1 | 22 | 5 | valid | 1 | 33s | 5.0k | 346 | $0.08 |
-| case_037 | A | a | 0 | off | off | valid | 1 | 29s | 4.5k | 346 | $0.07 |
-| case_038 | A | b | 2 | off | off | valid | 1 | 30s | 4.5k | 336 | $0.07 |
-| case_039 | A | c | 1 | 29 | off | valid | 1 | 29s | 4.1k | 371 | $0.07 |
+| Case | Family | Level | Ord | Max leg | Rest | Result | Wall time | Output tokens | Travel | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|
+| case_001 | A | a | 0 | off | off | valid | 31s | 4.7k | 326 | $0.08 |
+| case_002 | A | b | 2 | off | off | valid | 28s | 4.1k | 313 | $0.07 |
+| case_003 | A | c | 1 | 27 | off | valid | 41s | 5.9k | 347 | $0.09 |
+| case_004 | A | d | 1 | 27 | 10 | valid | 36s | 5.3k | 310 | $0.08 |
+| case_005 | A | a | 0 | off | off | valid | 31s | 4.5k | 347 | $0.07 |
+| case_006 | A | b | 1 | off | off | valid | 31s | 4.3k | 386 | $0.07 |
+| case_007 | A | c | 1 | 25 | off | valid | 41s | 6.1k | 385 | $0.09 |
+| case_008 | A | d | 1 | 25 | 5 | valid | 54s | 7.7k | 373 | $0.10 |
+| case_009 | A | a | 0 | off | off | valid | 37s | 5.4k | 374 | $0.08 |
+| case_010 | A | b | 2 | off | off | valid | 35s | 5.3k | 369 | $0.08 |
+| case_011 | A | c | 1 | 28 | off | valid | 32s | 4.8k | 358 | $0.08 |
+| case_012 | A | a | 0 | off | off | valid | 33s | 4.9k | 357 | $0.08 |
+| case_013 | A | b | 2 | off | off | valid | 35s | 5.0k | 338 | $0.08 |
+| case_014 | A | c | 1 | 27 | off | valid | 31s | 4.4k | 333 | $0.07 |
+| case_015 | A | d | 1 | 18 | 46 | invalid (missing_poi) | 101s | 13.1k |  | $0.16 |
+| case_016 | B | b | 1 | off | off | valid | 93s | 12.1k | 600 | $0.15 |
+| case_017 | B | a | 0 | off | off | valid | 158s | 21.0k | 741 | $0.24 |
+| case_018 | B | b | 2 | off | off | valid | 142s | 19.1k | 680 | $0.22 |
+| case_019 | B | d | 2 | 26 | 35 | valid | 260s | 33.8k | 688 | $0.37 |
+| case_020 | B | d | 3 | 30 | 39 | valid | 456s | 61.9k | 713 | $0.65 |
+| case_021 | B | a | 0 | off | off | valid | 76s | 10.0k | 648 | $0.13 |
+| case_022 | B | b | 1 | off | off | valid | 73s | 9.5k | 648 | $0.12 |
+| case_023 | B | c | 1 | 25 | off | valid | 124s | 16.5k | 671 | $0.19 |
+| case_024 | B | d | 1 | 25 | 190 | valid | 160s | 21.4k | 620 | $0.24 |
+| case_025 | B | a | 0 | off | off | valid | 125s | 16.0k | 725 | $0.19 |
+| case_026 | B | b | 2 | off | off | valid | 109s | 14.0k | 649 | $0.17 |
+| case_027 | B | c | 2 | 29 | off | valid | 75s | 9.9k | 652 | $0.13 |
+| case_028 | B | d | 2 | 29 | 81 | valid | 209s | 28.3k | 737 | $0.31 |
+| case_029 | A | a | 0 | off | off | valid | 26s | 3.9k | 332 | $0.07 |
+| case_030 | A | b | 1 | off | off | valid | 35s | 5.0k | 393 | $0.08 |
+| case_031 | A | c | 1 | 40 | off | valid | 34s | 5.0k | 383 | $0.08 |
+| case_032 | A | d | 1 | 28 | 10 | valid | 39s | 5.8k | 374 | $0.09 |
+| case_033 | A | a | 0 | off | off | valid | 33s | 5.0k | 334 | $0.08 |
+| case_034 | A | b | 1 | off | off | valid | 32s | 4.5k | 348 | $0.07 |
+| case_035 | A | c | 1 | 42 | off | valid | 35s | 5.1k | 325 | $0.08 |
+| case_036 | A | d | 1 | 22 | 5 | valid | 33s | 5.0k | 346 | $0.08 |
+| case_037 | A | a | 0 | off | off | valid | 29s | 4.5k | 346 | $0.07 |
+| case_038 | A | b | 2 | off | off | valid | 30s | 4.5k | 336 | $0.07 |
+| case_039 | A | c | 1 | 29 | off | valid | 29s | 4.1k | 371 | $0.07 |
 
 Findings on these cases:
 
-1. **Correctness is not the problem.** Every case ended with a valid plan, and only one needed a retry. With these cases the safeguards beyond the checker have little to add.
+1. **Correctness is high without any help from the checker.** 38 of 39 plans were valid from one call. The one failure, case_015, left out a POI; it has the tightest limits in family A (max leg 18, rest 46).
 2. **Speed depends on the family, not on how tight the time is.** Family A fills about 70% of the open hours yet takes about 33s, because every POI shares one window and the arrival checks are simple. Family B has much more spare time but takes about 4 times longer, because each POI has its own window on each day.
 3. **Time follows output tokens, almost all of it hidden thinking.** Family B used about 3 times the output tokens of family A, and case_020 alone used 62k.
-4. **Comparison with the classical side.** `docs/SCHEMA.md` states that CP-SAT with 1 worker needs a median of at least 30s on every case. On that reference the LLM matches it on family A and is slower on family B. The classical solver's own times on these cases still need to be measured in the same way.
+4. **Comparison with the classical side.** `docs/SCHEMA.md` states that CP-SAT with 1 worker needs a median of at least 30s on every case. On that reference the LLM matches it on family A and is slower on family B.
 
-Raw results: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
+Raw results: these runs used `schema_retry`, and the figures above are the first call of each case, which is exactly a `schema` run because the first prompt is the same. Files: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
 
 ### Hard cases (case_040 to case_059)
 
 Family A's rules at their tightest, aimed at the features of the cases the CSP solver could not solve: 3 ordering rules, at least 2 of them with the two POIs on different days; `max_leg_travel` equal to the longest leg of a planted plan; `min_rest` equal to the longest rest that plan can take on every day (38 to 74 min). A planted plan proves each case solvable; it is kept outside this repo. CP-SAT (1 worker, seed 0) found no plan within 600s on any of them.
 
-Same LLM setup as above (`schema_retry`, `v5`, `claude-sonnet-5-5` at low effort, API, 1 run per case). The CSP solver is `solution.py` at commit b925953, with a 600s limit.
+Compared with family A at level d:
+
+| | Family A, level d | Hard cases |
+|---|---|---|
+| Ordering rules | 1 | 3 |
+| Cases with an ordering pair that never share an open day | 0 of 5 | 15 of 20 |
+| `max_leg_travel` | 18 to 28 | 16 to 22 |
+| Share of legs allowed by that limit | 47% to 76% | 35% to 58% |
+| POIs whose hotel legs both fit the limit | 32 to 40 of 40 | 22 to 37 of 40 |
+| `min_rest` | 5 to 46 | 38 to 74 |
+| Open hours filled by visits and rest, before travel | 68% to 81% | 84% to 89% |
+
+Same LLM setup as above (`schema`, `v5`, `claude-sonnet-5-5` at low effort, API, 1 call per case, no checker in the loop). The CSP solver is `solution.py` at commit b925953, with a 600s limit.
 
 | | CSP solver | Sonnet |
 |---|---|---|
-| Valid plan | 1 (case_050, 72s) | 9 |
-| False infeasible | 0 | 11 |
+| Valid plan | 1 (case_050, 72s) | 6 |
+| Invalid plan | 0 | 2 |
+| False infeasible | 0 | 12 |
 | No answer (time limit) | 19 | 0 |
 
-| Case | CSP solver | Sonnet | Calls | Wall time | Output tokens | Travel |
-|---|---|---|---|---|---|---|
-| case_040 | timeout | false infeasible | 1 | 85s | 10.7k | |
-| case_041 | timeout | false infeasible | 1 | 10s | 1.2k | |
-| case_042 | timeout | false infeasible | 1 | 14s | 1.5k | |
-| case_043 | timeout | valid | 6 | 617s | 75.3k | 341 |
-| case_044 | timeout | valid | 1 | 82s | 11.2k | 306 |
-| case_045 | timeout | false infeasible | 1 | 14s | 1.5k | |
-| case_046 | timeout | false infeasible | 1 | 14s | 1.3k | |
-| case_047 | timeout | valid | 1 | 100s | 13.9k | 339 |
-| case_048 | timeout | false infeasible | 1 | 11s | 1.0k | |
-| case_049 | timeout | valid | 1 | 60s | 8.8k | 315 |
-| case_050 | valid, 72s | false infeasible | 1 | 11s | 1.2k | |
-| case_051 | timeout | valid | 1 | 71s | 10.6k | 345 |
-| case_052 | timeout | false infeasible | 1 | 13s | 1.2k | |
-| case_053 | timeout | false infeasible | 1 | 11s | 1.1k | |
-| case_054 | timeout | valid | 1 | 67s | 9.5k | 350 |
-| case_055 | timeout | valid | 1 | 105s | 14.6k | 341 |
-| case_056 | timeout | valid | 1 | 151s | 21.1k | 353 |
-| case_057 | timeout | valid | 1 | 59s | 8.7k | 360 |
-| case_058 | timeout | false infeasible | 1 | 8s | 0.8k | |
-| case_059 | timeout | false infeasible | 1 | 10s | 1.1k | |
+| Case | CSP solver | Sonnet | Wall time | Output tokens | Travel |
+|---|---|---|---|---|---|
+| case_040 | timeout | valid | 84s | 11.2k | 406 |
+| case_041 | timeout | invalid (window_close) | 190s | 25.8k | 378 |
+| case_042 | timeout | false infeasible | 14s | 1.5k |  |
+| case_043 | timeout | false infeasible | 85s | 10.8k |  |
+| case_044 | timeout | invalid (time_mismatch) | 124s | 17.0k | 334 |
+| case_045 | timeout | valid | 167s | 22.2k | 385 |
+| case_046 | timeout | false infeasible | 12s | 1.3k |  |
+| case_047 | timeout | false infeasible | 15s | 1.6k |  |
+| case_048 | timeout | false infeasible | 11s | 1.2k |  |
+| case_049 | timeout | valid | 67s | 8.9k | 343 |
+| case_050 | valid, 72s | false infeasible | 14s | 1.5k |  |
+| case_051 | timeout | false infeasible | 9s | 1.0k |  |
+| case_052 | timeout | false infeasible | 13s | 1.4k |  |
+| case_053 | timeout | false infeasible | 11s | 1.1k |  |
+| case_054 | timeout | valid | 202s | 27.2k | 357 |
+| case_055 | timeout | valid | 109s | 15.1k | 355 |
+| case_056 | timeout | false infeasible | 12s | 1.4k |  |
+| case_057 | timeout | valid | 57s | 8.2k | 364 |
+| case_058 | timeout | false infeasible | 14s | 1.7k |  |
+| case_059 | timeout | false infeasible | 13s | 1.5k |  |
 
-Sonnet used 351k input and 196k output tokens, about $2.66.
+Sonnet used 276k input and 162k output tokens, about $2.17.
 
 Findings on these cases:
 
-1. **The two solvers fail in opposite ways.** The CSP solver never gives a wrong answer but runs out of time; Sonnet always answers within minutes but 11 of its 20 answers are wrong. Where one found a plan the other did not, so together they solve 10 of 20.
-2. **Sonnet gives up almost without trying.** Most false infeasibility claims take about 10s and 1k output tokens, against 60s to 150s and 9k to 21k for a valid plan. The reasons are rough capacity estimates, not a found contradiction (case_040: "Not proven. This is a capacity-based judgement").
-3. **Retries never reach these claims.** `schema_retry` retries only invalid plans, so every claim stands on the first call. case_043 is the only case that used retries, needing 6 calls to reach a valid plan.
+1. **The two solvers fail in opposite ways.** The CSP solver never gives a wrong answer but runs out of time on 19 of 20; Sonnet always answers, the valid plans within 57s to 202s, but 14 of its 20 answers are wrong. They found plans on different cases, so together they solve 7 of 20.
+2. **Sonnet gives up almost without trying.** 11 of the 12 false infeasibility claims took 9s to 15s and about 1k to 2k output tokens, against 57s to 202s and 8k to 27k for a valid plan. The reasons are rough capacity estimates, and the model often says so itself (case_042: "Capacity looks too tight, but I did not prove a contradiction or search for a plan"). This breaks the `v5` rule to claim infeasibility only with a specific contradiction.
+3. **Two plans were returned but broke a rule:** case_041 ended a visit after closing, and case_044 had a time that did not add up.
 4. **What makes a case hard for the CSP solver:** more ordering rules across days, a long rest and a short leg limit. The solver fills days in order and only notices an ordering rule is broken once the later POI is placed, so a wrong choice on an early day is found days later.
 
-The case files and runs that made them are in the `pilot_v6/` folder outside this repo (`generate_hard_b.py`, `replace_hard_b.py`, `_zr_hard_b/`, `_llm_hard_b/`).
+An earlier run by a teammate with `schema_retry` (checker feedback in the loop) gave 9 valid and 11 false infeasible. Its files and the scripts that built these cases are in the `pilot_v6/` folder outside this repo.
+
+Raw results: `results/schema_claude-sonnet-5-5_low_v5/`.
+
+### Impossible cases (impossible_001 to impossible_016)
+
+The 16 unsolvable cases from the earlier practice set, converted to the constraint satisfaction format (see `docs/IMPOSSIBLE.md`). They are smaller than the main cases (1 to 3 days, 10 to 24 POIs). Same setup as above.
+
+| Correct infeasible | False plan | Wall time | Output tokens | Cost |
+|---|---|---|---|---|
+| **16 of 16** | 0 | median 3.5s, range 2s to 46s | 0.1k to 5.6k | $0.29 |
+
+Every reason named the planted conflict, for example impossible_012: "P2 must be visited before P3 and P3 must be visited before P2". Only impossible_008 (two 60-minute visits sharing a 60-minute window on every day) took longer than 15s.
+
+Raw results: `results/schema_claude-sonnet-5-5_low_v5/`.
 
 ### Earlier optimisation cases
 
@@ -238,7 +258,7 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 ### Next
 
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
-- Let the workflow challenge an infeasibility claim (for example, one retry stating that a plan exists), since false infeasibility is Sonnet's only failure on the hard cases.
+- Reduce false infeasibility on the hard cases without the checker, for example a prompt that makes the model attempt a full plan before it may claim infeasibility. The impossible cases must stay correct, since all 16 are now answered correctly.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 

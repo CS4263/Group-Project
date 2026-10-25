@@ -53,6 +53,8 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `all` | yes | feedback | up to 5 rounds | 5 |
 | `schema_retry_improve` | yes | feedback, then one improvement round | no | 1 |
 
+The checker exists to score results. The constraint satisfaction results in `docs/STATUS.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
+
 Safeguard semantics:
 
 - **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
@@ -94,10 +96,11 @@ A run (Claude models use `CLAUDE_API_TOKEN` from the environment or `.env`):
 python3 -m llm_solution.evaluate --config baseline --cases 1-3 --repeats 3
 python3 -m llm_solution.evaluate --config checker_retry --cases 41-72
 python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku-5-5 --effort low
-python3 -m llm_solution.evaluate --config schema_retry --prompt v5 --model claude-sonnet-5-5 --effort low --cases 1-39
+python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --cases 1-59
+python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --impossible 1-16
 ```
 
-`--impossible` runs `impossible_NNN` cases in place of `case_NNN`; the current case set has none. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
+`--impossible` runs the 16 `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
 
 `--model` picks the model and `--effort` (`low` to `max`) sets the reasoning effort. A model name starting with `deepseek` (for example `deepseek-flash`) calls the DeepSeek API with `DEEPSEEK_API_TOKEN` from the environment or `.env`; DeepSeek accepts the efforts `low`, `high` and `max`. Its JSON mode guarantees valid JSON but does not enforce the schema, so `schema` configurations on DeepSeek are JSON mode, not full schema enforcement. Any other model name calls the Claude API with `CLAUDE_API_TOKEN`; effort and the JSON Schema go in `output_config`, and responses are streamed with a 30 minute cap per call. With `--client cli`, Claude models run through the local `claude -p` command instead, which needs no API key; those results are saved under `results/cli/` because their latency includes CLI startup. Latency grows with output tokens, so effort is the main speed control.
 
