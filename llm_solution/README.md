@@ -107,6 +107,7 @@ python3 -m llm_solution.evaluate --config schema --cases 16 --model claude-haiku
 python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --cases 1-59
 python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonnet-5-5 --effort low --impossible 1-16
 python3 -m llm_solution.evaluate --config schema_proof --prompt v6 --model claude-sonnet-5-5 --effort low --cases 40-59
+python3 -m llm_solution.evaluate --config schema_proof_verify --prompt v6 --model claude-sonnet-5-5 --effort low --cases 1-59  # the kept stack, Base + S1 + S2 + S4
 ```
 
 `--impossible` runs the 16 `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.

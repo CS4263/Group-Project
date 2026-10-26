@@ -7,7 +7,7 @@ Code and usage: `llm_solution/README.md`.
 ### What exists
 
 - **Independent checker** (`llm_solution/checker.py`). Validates an itinerary against every rule in `docs/SCHEMA.md` and reports each violation precisely. It never proposes, repairs or searches. Covered by 22 tests.
-- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that shows the LLM its own plan's travel per day and longest legs and asks for a different valid plan with less travel. The shorter plan is kept only if the checker accepts it, and the optimum is never shown. The safeguards on top of the base solution, S1 and S2, are defined in [Safeguards](#safeguards).
+- **Planner workflow** (`llm_solution/workflow.py`). All five proposal safeguards, singly and combined: schema output, checker reject, checker feedback with up to 5 retries, self verification, and self consistency over 5 samples. Plus an improvement round that shows the LLM its own plan's travel per day and longest legs and asks for a different valid plan with less travel. The shorter plan is kept only if the checker accepts it, and the optimum is never shown. The safeguards on top of the base solution, S1 to S5, are defined in [Safeguards](#safeguards); the kept stack is Base + S1 + S2 + S4 (`--config schema_proof_verify --prompt v6`).
 - **Prompt versions** (`llm_solution/prompts.py`):
 
   | Version | Content |
@@ -431,6 +431,116 @@ Findings:
 
 Raw results: `results/schema_claude-sonnet-5-5_low_v5/` (Base), `results/schema_claude-sonnet-5-5_low_v6/` (Base + S1), `results/schema_proof_claude-sonnet-5-5_low_v6/` (Base + S1 + S2, files `_r0` for run 1 and `_r1` for run 2), `results/schema_proof_claude-sonnet-5-5_low_v7/` (Base + S1 + S2 + S3), `results/schema_proof_verify_claude-sonnet-5-5_low_v6/` (Base + S1 + S2 + S4), `results/schema_proof_verify_claude-sonnet-5-5_low_v8/` (S5, `_r0` and `_r1`), `results/schema_proof_verify_claude-sonnet-5-5_low_v9/` (S5b, the 7 cases only).
 
+## Final run: the kept stack on every case
+
+The last run on this branch: Base + S1 + S2 + S4 (`--config schema_proof_verify --prompt v6`), `claude-sonnet-5-5` at low effort, API, calls one at a time, 1 run, on all 59 solvable cases and the 16 impossible cases. The checker only scores. `case_001` to `case_039` had not been run with any safeguard before, so they are the regression check.
+
+| Cases | Base (`schema`, `v5`) | Base + S1 + S2 + S4 |
+|---|---|---|
+| Family A (26): valid | 25 | 23 |
+| Family A: median wall time | 33s | 48s |
+| Family A: cost | $2.10 | $3.52 |
+| Family B (13): valid | 13 | 13 |
+| Family B: median wall time | 125s | 138s |
+| Family B: cost | $3.12 | $4.41 |
+| Hard (20): valid | 6 | 19 |
+| Hard: false infeasible | 12 | 0 |
+| Hard: median wall time | 15s | 139s |
+| Hard: valid plans in under 600s | 6 | 18 |
+| Hard: cost | $2.17 | $6.21 |
+| All 59: valid | **44** | **55** |
+| All 59: valid plans in under 600s | 44 | 54 |
+| All 59: cost | $7.39 | $14.14 |
+| Impossible (16): correct | 16 | 16 |
+| Impossible: median wall time | 3.6s | 4.0s |
+| Impossible: cost | $0.29 | $0.45 |
+
+The base figures for `case_001` to `case_039` are from [Constraint satisfaction cases](#constraint-satisfaction-cases), and for the hard and impossible cases from [Safeguard results](#safeguard-results).
+
+The S4 review across the 59 cases, each first plan scored before and after the review:
+
+| Before the review | Verdict | After the review | Cases |
+|---|---|---|---|
+| valid | correct, plan unchanged | valid | 52 |
+| valid | incorrect, but plan returned unchanged | valid | 2 |
+| invalid (`duration`) | incorrect, plan revised | **valid** | 1 (case_037) |
+| invalid (`duration`) | correct, plan unchanged | invalid | 3 (case_032, case_036, case_058) |
+| valid | incorrect, plan revised | invalid | 1 (case_008) |
+
+S2 fired twice, both on hard cases, and both retries returned valid plans. It never fired on the impossible cases.
+
+| Case | Family | Result | Wall time | Calls | Output tokens | Cost |
+|---|---|---|---|---|---|---|
+| case_001 | A | valid | 49s | 2 | 6.7k | $0.13 |
+| case_002 | A | valid | 48s | 2 | 6.5k | $0.13 |
+| case_003 | A | valid | 53s | 2 | 7.2k | $0.13 |
+| case_004 | A | valid | 46s | 2 | 6.8k | $0.13 |
+| case_005 | A | valid | 51s | 2 | 7.1k | $0.13 |
+| case_006 | A | valid | 58s | 2 | 8.8k | $0.15 |
+| case_007 | A | valid | 49s | 2 | 7.5k | $0.14 |
+| case_008 | A | invalid (day_count) | 62s | 2 | 7.0k | $0.13 |
+| case_009 | A | valid | 42s | 2 | 6.7k | $0.13 |
+| case_010 | A | valid | 47s | 2 | 7.1k | $0.13 |
+| case_011 | A | valid | 41s | 2 | 6.8k | $0.13 |
+| case_012 | A | valid | 42s | 2 | 6.6k | $0.13 |
+| case_013 | A | valid | 54s | 2 | 7.7k | $0.14 |
+| case_014 | A | valid | 58s | 2 | 8.4k | $0.14 |
+| case_015 | A | valid | 97s | 2 | 14.2k | $0.20 |
+| case_016 | B | valid | 121s | 2 | 13.9k | $0.20 |
+| case_017 | B | valid | 226s | 2 | 29.5k | $0.36 |
+| case_018 | B | valid | 588s | 2 | 79.9k | $0.86 |
+| case_019 | B | valid | 254s | 2 | 30.8k | $0.37 |
+| case_020 | B | valid | 574s | 2 | 73.8k | $0.80 |
+| case_021 | B | valid | 67s | 2 | 8.7k | $0.15 |
+| case_022 | B | valid | 95s | 2 | 12.6k | $0.19 |
+| case_023 | B | valid | 109s | 2 | 14.2k | $0.21 |
+| case_024 | B | valid | 183s | 2 | 25.0k | $0.31 |
+| case_025 | B | valid | 128s | 2 | 17.0k | $0.23 |
+| case_026 | B | valid | 186s | 2 | 20.4k | $0.27 |
+| case_027 | B | valid | 94s | 2 | 12.3k | $0.19 |
+| case_028 | B | valid | 138s | 2 | 19.0k | $0.25 |
+| case_029 | A | valid | 44s | 2 | 7.0k | $0.13 |
+| case_030 | A | valid | 38s | 2 | 6.3k | $0.12 |
+| case_031 | A | valid | 45s | 2 | 7.1k | $0.13 |
+| case_032 | A | invalid (duration) | 49s | 2 | 7.9k | $0.14 |
+| case_033 | A | valid | 55s | 2 | 7.2k | $0.13 |
+| case_034 | A | valid | 42s | 2 | 6.8k | $0.13 |
+| case_035 | A | valid | 45s | 2 | 7.1k | $0.13 |
+| case_036 | A | invalid (duration) | 68s | 2 | 9.3k | $0.15 |
+| case_037 | A | valid | 49s | 2 | 7.4k | $0.14 |
+| case_038 | A | valid | 48s | 2 | 7.6k | $0.14 |
+| case_039 | A | valid | 44s | 2 | 7.2k | $0.13 |
+| case_040 | hard | valid | 96s | 2 | 13.6k | $0.20 |
+| case_041 | hard | valid | 68s | 2 | 10.8k | $0.17 |
+| case_042 | hard | valid | 93s | 2 | 13.7k | $0.20 |
+| case_043 | hard | valid | 222s | 2 | 31.3k | $0.37 |
+| case_044 | hard | valid | 158s | 2 | 22.3k | $0.28 |
+| case_045 | hard | valid | 146s | 2 | 20.2k | $0.26 |
+| case_046 | hard | valid | 79s | 2 | 11.9k | $0.18 |
+| case_047 | hard | valid | 170s | 2 | 24.5k | $0.30 |
+| case_048 | hard | valid | 822s | 2 | 112.8k | $1.19 |
+| case_049 | hard | valid | 134s | 2 | 16.2k | $0.22 |
+| case_050 | hard | valid | 207s | 2 | 23.5k | $0.30 |
+| case_051 | hard | valid | 107s | 2 | 14.3k | $0.20 |
+| case_052 | hard | valid | 120s | 2 | 14.5k | $0.21 |
+| case_053 | hard | valid | 470s | 3 | 51.8k | $0.61 |
+| case_054 | hard | valid | 145s | 2 | 17.1k | $0.23 |
+| case_055 | hard | valid | 216s | 3 | 29.8k | $0.39 |
+| case_056 | hard | valid | 83s | 2 | 12.3k | $0.18 |
+| case_057 | hard | valid | 66s | 2 | 10.1k | $0.16 |
+| case_058 | hard | invalid (duration) | 204s | 2 | 27.9k | $0.34 |
+| case_059 | hard | valid | 118s | 2 | 16.8k | $0.23 |
+
+Findings:
+
+1. **The safeguards pay off where the base solution failed.** On the hard cases valid plans rose from 6 to 19, and false infeasibility fell from 12 to 0. Across all 59 cases, 55 valid against 44. The impossible cases stay 16 of 16.
+2. **On the easy cases they cost time and gain nothing.** Family A fell from 25 to 23 valid, within the run-to-run noise of 1 or 2 cases, and became about 45% slower and 70% dearer, since every plan now gets a review call. Family B stayed 13 of 13 and slowed by about 10%.
+3. **The slip left is the visit length.** Four first plans gave a POI the wrong duration (30 for 60, or 60 for 30). The review fixed one (case_037) and called the other three correct. This is the same slip as in the S5 and S5b runs, so it is the clearest target for a next safeguard.
+4. **The review can break a valid plan.** On case_008 it claimed the plan had 6 days, when it had 5, and returned a revised itinerary with only 1 day. With case_041 under S5, that is the second valid plan broken by the review. Nothing outside the LLM checks the revision, by design (rule 2), so the review is the one safeguard that can make a plan worse.
+5. **case_048 is still the slowest case,** at 822s and 113k output tokens, near the 128k cap. case_018 and case_020 (family B) took 588s and 574s. A cap on time or output tokens remains the main speed lever.
+
+Raw results: `results/final_schema_proof_verify_claude-sonnet-5-5_low_v6/` (`cases/` and `impossible/`).
+
 ## Earlier optimisation cases
 
 Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced. Case numbers in this section refer to that earlier set, not to the current files: for example, case_052 here is a 3-day case, not today's case_052.
@@ -517,9 +627,9 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 ## Next
 
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
-- Test S4 on more invalid plans, for example a second run, since its run had only 1 to fix.
+- Make the review safer: for example, keep the original plan when the revision changes the number of days or POIs, read from the LLM's own output only (case_008).
 - A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard. S5 showed the time is in the model's thinking, not in reading the instance, so this is now the main speed lever.
-- A check on visit lengths: the most common slip left (finding 3 of the S5 results), missed by the S4 review each time.
+- A check on visit lengths: the most common slip left (finding 3 of the S5 results and of the final run), missed by the S4 review in 3 of 4 cases on the final run.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
