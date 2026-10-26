@@ -25,7 +25,7 @@ Code and usage: `llm_solution/README.md`.
 
 ### Constraint satisfaction cases
 
-The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 59 cases, all with 5 days and 40 POIs, all solvable. `case_001` to `case_039` fall into two families, and `case_040` to `case_059` are hard cases built from family A (see [Hard cases](#hard-cases-case_040-to-case_059)):
+The research question changed from minimising travel to finding any valid plan, so every case is now a constraint satisfaction problem (see `docs/SCHEMA.md`). There are 69 cases, all with 5 days and 40 POIs, all solvable. `case_001` to `case_039` fall into two families, `case_050` to `case_069` are hard cases built from family A (see [Hard cases](#hard-cases-case_050-to-case_069)), and `case_040` to `case_049` bridge the gap between them (see [Bridge cases](#bridge-cases-case_040-to-case_049)):
 
 | | Family A: `case_001` to `case_015`, `case_029` to `case_039` (26 cases) | Family B: `case_016` to `case_028` (13 cases) |
 |---|---|---|
@@ -33,6 +33,8 @@ The research question changed from minimising travel to finding any valid plan, 
 | Closed days | Each POI is open about 2.1 to 2.6 of the 5 days | Each POI is open 4 or 5 days |
 | Visits | 30 and 60 minutes mixed, 1,620 to 1,890 minutes in total | All 30 or all 60 minutes, 1,200 or 2,400 minutes in total |
 | Spare time | Visits fill about 70% of the open hours | Much looser |
+
+Every case is drawn in `docs/CASES.md`: a map of the POIs and each POI's opening hours per day.
 
 A plan counts as correct when the checker finds every rule met. Scoring has no gap, since the answer keys hold no plan or travel figure.
 
@@ -99,7 +101,32 @@ Findings on these cases:
 
 Raw results: these runs used `schema_retry`, and the figures above are the first call of each case, which is exactly a `schema` run because the first prompt is the same. Files: `results/schema_retry_claude-sonnet-5-5_low_v5/`.
 
-### Hard cases (case_040 to case_059)
+### Bridge cases (case_040 to case_049)
+
+The hard cases are all about equally tight, so difficulty jumped from `case_039` straight to them: the CSP solver takes at most 12s on any of `case_001` to `case_039`, but times out on 19 of the 20 hard cases. The 10 bridge cases step up in between. Each loosens one hard case by s spare minutes, which shrink by about a fifth per case from 50 to 6, with 1, then 2, then 3 ordering rules (details in `docs/SCHEMA.md`). Every hard case was timed at every step, and the one used at each step was picked so that the CSP solver's time rises.
+
+Tightness is the share of the open minutes that every plan must fill at least: each visit, the shortest allowed leg into it, and the rest block on every day. It is 0.73 to 0.87 in family A and 0.91 to 0.96 in the hard cases.
+
+CSP solver: `solution.py` at commit b6db6dd, 600s limit, 10 cases at once. Every plan it found passes `verify.py`.
+
+| Case | Hard case | Id | Spare (min) | Rules | Close | Max leg | Rest | Tightness | CSP solver |
+|---|---|---|---|---|---|---|---|---|---|
+| case_040 | case_055 | `d5_n40_hb07_d_s50` | 50 | 1 | 17:25 | 30 | 5 | 0.763 | 0.2s |
+| case_041 | case_051 | `d5_n40_hb02_d_s40` | 40 | 1 | 17:42 | 23 | 18 | 0.787 | 0.5s |
+| case_042 | case_063 | `d5_n40_hb16_d_s31` | 31 | 1 | 17:00 | 22 | 22 | 0.821 | 1.0s |
+| case_043 | case_068 | `d5_n40_hb21_d_s25` | 25 | 1 | 17:13 | 23 | 37 | 0.848 | 1.8s |
+| case_044 | case_067 | `d5_n40_hb20_d_s19` | 19 | 2 | 17:36 | 22 | 28 | 0.844 | 3.8s |
+| case_045 | case_050 | `d5_n40_hb01_d_s15` | 15 | 2 | 17:03 | 20 | 31 | 0.866 | 5.5s |
+| case_046 | case_062 | `d5_n40_hb15_d_s12` | 12 | 2 | 17:28 | 18 | 35 | 0.886 | 8.1s |
+| case_047 | case_057 | `d5_n40_hb10_d_s10` | 10 | 3 | 17:08 | 20 | 35 | 0.884 | 11s |
+| case_048 | case_054 | `d5_n40_hb06_d_s8` | 8 | 3 | 16:42 | 18 | 39 | 0.917 | 48s |
+| case_049 | case_059 | `d5_n40_hb12_d_s6` | 6 | 3 | 16:17 | 19 | 32 | 0.897 | 169s |
+
+For comparison, the same solver takes under 1s on 31 of `case_001` to `case_039` (1s to 2s on case_007, case_008 and case_010; 6s to 12s on case_015 to case_018 and case_020; 300s limit, run once, 20 at a time). Sonnet has not been run on the bridge cases.
+
+### Hard cases (case_050 to case_069)
+
+These were `case_040` to `case_059` until the bridge cases were added, and were moved up by 10 unchanged. The numbers below are the new ones; the raw runs in `pilot_v6/` use the old numbers.
 
 Family A's rules at their tightest, aimed at the features of the cases the CSP solver could not solve: 3 ordering rules, at least 2 of them with the two POIs on different days; `max_leg_travel` equal to the longest leg of a planted plan; `min_rest` equal to the longest rest that plan can take on every day (38 to 74 min). A planted plan proves each case solvable; it is kept outside this repo. CP-SAT (1 worker, seed 0) found no plan within 600s on any of them.
 
@@ -260,7 +287,7 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
 - Reduce false infeasibility on the hard cases without the checker, for example a prompt that makes the model attempt a full plan before it may claim infeasibility. The impossible cases must stay correct, since all 16 are now answered correctly.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
-- Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
+- Build more realistic variants of the cases. Harder ones now exist (`case_050` to `case_069`, with the bridge cases `case_040` to `case_049` leading up to them); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
 ### Open questions
 
