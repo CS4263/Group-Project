@@ -22,7 +22,7 @@ Code and usage: `llm_solution/README.md`.
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 50 tests, none of which call a model.
+- **Tests.** 54 tests, none of which call a model.
 
 ### Constraint satisfaction cases
 
@@ -208,7 +208,12 @@ The research asks in which cases the LLM solution is preferable to the classical
 
 ### How safeguards are introduced and measured
 
-Each new safeguard is added on top of all earlier ones and gets the next number (S1, S2, ...). A safeguard that shows no gain stays in this record with its result, marked as such, so every attempt is visible. Each step is run on the 20 hard cases (`case_040` to `case_059`), where the base solution has the most room to improve, and on the 16 impossible cases, which must stay correct. Every step is recorded as one row of the [cumulative results](#safeguard-results). Each figure comes from 1 run per case, so a difference of 1 or 2 cases is within run-to-run noise.
+Each new safeguard is added on top of all earlier ones and gets the next number (S1, S2, ...). A safeguard that shows no gain stays in this record with its result, marked as such, so every attempt is visible. Each step is run on the 20 hard cases (`case_040` to `case_059`), where the base solution has the most room to improve, and on the 16 impossible cases, which must stay correct. Every step is recorded as one column of the [cumulative results](#safeguard-results).
+
+Two kinds of measurement are used, depending on where the safeguard acts:
+
+- **Across runs**, for a safeguard that changes the first call (a prompt change such as S1 or S3). Its run is compared with the run before it. Runs vary: Base + S1 + S2 was run twice and gave 18 and 19 valid of 20, with the invalid plans on different cases each time. So a difference of 1 or 2 cases between two runs is within noise.
+- **Within one run**, for a safeguard that acts after the first call (S2, S4). Every call is recorded, so the answer before the safeguard and the answer after it are both scored on the same case in the same run. This shows exactly what the safeguard fixed and broke, without run-to-run noise, so 1 run is enough.
 
 ## Safeguards
 
@@ -270,58 +275,90 @@ The audit rule, as the model sees it:
 > - Times: on each day, recompute every arrival as the previous departure plus the travel minutes. Each start equals its arrival and is at or after opening, each end equals the start plus that POI's duration and is at or before closing, and the return equals the last departure plus the travel back to the hotel.
 > - Rest: on each day with 2 or more visits, exactly one rest block of at least min_rest, starting when a visit ends, and never after the last visit.
 
+### S4 Self verification
+
+- **Problem it targets.** Invalid plans, the failure left after S1 and S2: 1 or 2 per run on the hard cases, on a different case each run, from slips such as a hotel leg over `max_leg_travel` or a start before arrival. S3 showed that a reminder while planning does not help; S4 makes checking a separate task on a finished plan.
+- **Trigger.** Every plan, after S2. Infeasibility claims are not reviewed, since S1 already makes the model state its proof.
+- **What it does.** One more call shows the model the instance and its own plan and asks it to recompute every arrival, start, end and return time from the travel matrix and check windows, ordering, leg limits, rest and coverage. It returns a verdict, a list of issues and a revised itinerary, and the revised itinerary is the answer. One round only.
+- **What it reads.** The instance and the model's own plan. Never the checker.
+- **Code.** `self_verify` and `verify_rounds` in `llm_solution/workflow.py`, `verify_prompt` in `llm_solution/prompts.py`. Run with `--config schema_proof_verify --prompt v6`.
+- **Status.** Kept. The stack is now Base + S1 + S2 + S4.
+
+The review prompt, after the instance:
+
+> Proposed itinerary:
+> <the model's plan as JSON>
+>
+> Verify this itinerary against every rule: recompute each arrival, start, end and return time from the travel matrix, and check windows, ordering, leg limits, rest and coverage.
+
+The prompt ends with the output format for the verdict, the issues and the revised itinerary. The prompt text is the existing `verify_prompt`, unchanged.
+
 ## Safeguard results
 
-Every step: `claude-sonnet-5-5` at low effort, API, 1 run per case, calls one at a time, checker used only to score.
+Every step: `claude-sonnet-5-5` at low effort, API, calls one at a time, checker used only to score.
 
-| | Base | Base + S1 | Base + S1 + S2 | Base + S1 + S2 + S3 |
-|---|---|---|---|---|
-| Hard cases: valid | 6 | 17 | **18** | 17 |
-| Hard cases: invalid or no answer | 2 | 2 | 2 | 3 |
-| Hard cases: false infeasible | 12 | 1 | **0** | 0 |
-| Hard cases: median wall time | 15s | 107s | 122s | 111s |
-| Hard cases: wall time range | 9s to 202s | 43s to 602s | 48s to 1163s | 55s to 1228s |
-| Hard cases: valid plans in under 600s (the CSP limit) | 6 | 16 | 17 | 17 |
-| Hard cases: S2 retries | | | 5 | 4 |
-| Hard cases: cost | $2.17 | $4.94 | $5.53 | $6.19 |
-| Impossible cases: correct | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| Impossible cases: median wall time | 3.6s | 4.3s | 4.1s | 3.7s |
-| Impossible cases: cost | $0.29 | $0.40 | $0.35 | $0.50 |
+S1 + S2 has two runs (run 1 and run 2, the noise check). S3 and S4 each build on S1 + S2.
 
-Each cell is the outcome and wall time. Bold marks a case that is wrong under the base solution and valid with the safeguards.
+| | Base | + S1 | + S1 + S2, run 1 | + S1 + S2, run 2 | + S1 + S2 + S3 | + S1 + S2 + S4 |
+|---|---|---|---|---|---|---|
+| Hard cases: valid | 6 | 17 | 18 | 19 | 17 | **20** |
+| Hard cases: invalid or no answer | 2 | 2 | 2 | 1 | 3 | **0** |
+| Hard cases: false infeasible | 12 | 1 | 0 | 0 | 0 | 0 |
+| Hard cases: median wall time | 15s | 107s | 122s | 109s | 111s | 119s |
+| Hard cases: wall time range | 9s to 202s | 43s to 602s | 48s to 1163s | 46s to 592s | 55s to 1228s | 69s to 603s |
+| Hard cases: valid plans in under 600s (the CSP limit) | 6 | 16 | 17 | 19 | 17 | 19 |
+| Hard cases: S2 retries | | | 5 | 7 | 4 | 4 |
+| Hard cases: cost | $2.17 | $4.94 | $5.53 | $5.08 | $6.19 | $5.52 |
+| Impossible cases: correct | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| Impossible cases: median wall time | 3.6s | 4.3s | 4.1s | 4.0s | 3.7s | 4.0s |
+| Impossible cases: cost | $0.29 | $0.40 | $0.35 | $0.41 | $0.50 | $0.30 |
 
-| Case | Base | Base + S1 | Base + S1 + S2 | Base + S1 + S2 + S3 |
-|---|---|---|---|---|
-| case_040 | valid, 84s | valid, 183s | valid, 77s | valid, 82s |
-| case_041 | invalid (window_close), 190s | **valid**, 602s | **valid**, 161s | invalid (duration), 73s |
-| case_042 | false infeasible, 14s | **valid**, 190s | invalid (duration), 52s | **valid**, 113s |
-| case_043 | false infeasible, 85s | **valid**, 431s | **valid**, 245s | **valid**, 441s (2 calls) |
-| case_044 | invalid (time_mismatch), 124s | **valid**, 87s | **valid**, 82s | invalid (time_mismatch), 594s (2 calls) |
-| case_045 | valid, 167s | valid, 131s | valid, 169s (2 calls) | valid, 62s |
-| case_046 | false infeasible, 12s | invalid (max_leg), 43s | invalid (max_leg), 48s | **valid**, 59s |
-| case_047 | false infeasible, 15s | **valid**, 59s | **valid**, 60s | **valid**, 119s |
-| case_048 | false infeasible, 11s | **valid**, 426s | **valid**, 1163s (2 calls) | no answer (output cut off), 1228s (2 calls) |
-| case_049 | valid, 67s | valid, 71s | valid, 69s | valid, 72s |
-| case_050 | false infeasible, 14s | **valid**, 105s | **valid**, 187s | **valid**, 124s |
-| case_051 | false infeasible, 9s | **valid**, 110s | **valid**, 62s | **valid**, 62s |
-| case_052 | false infeasible, 13s | **valid**, 77s | **valid**, 124s (2 calls) | **valid**, 139s (2 calls) |
-| case_053 | false infeasible, 11s | invalid (missing_poi), 139s | **valid**, 272s (2 calls) | **valid**, 208s |
-| case_054 | valid, 202s | valid, 93s | valid, 130s | valid, 128s |
-| case_055 | valid, 109s | valid, 83s | valid, 121s | valid, 67s |
-| case_056 | false infeasible, 12s | **valid**, 135s | **valid**, 241s (2 calls) | **valid**, 109s |
-| case_057 | valid, 57s | valid, 79s | valid, 65s | valid, 75s |
-| case_058 | false infeasible, 14s | false infeasible, 169s | **valid**, 162s | **valid**, 214s |
-| case_059 | false infeasible, 13s | **valid**, 51s | **valid**, 80s | **valid**, 55s |
+Each cell is the outcome and wall time, with the number of calls when there was more than 1. Bold marks a case that is wrong under the base solution and valid with the safeguards.
+
+| Case | Base | + S1 | + S1 + S2, run 1 | + S1 + S2, run 2 | + S1 + S2 + S3 | + S1 + S2 + S4 |
+|---|---|---|---|---|---|---|
+| case_040 | valid, 84s | valid, 183s | valid, 77s | valid, 151s | valid, 82s | valid, 130s (2 calls) |
+| case_041 | invalid (window_close), 190s | **valid**, 602s | **valid**, 161s | **valid**, 66s | invalid (duration), 73s | **valid**, 230s (3 calls) |
+| case_042 | false infeasible, 14s | **valid**, 190s | invalid (duration), 52s | **valid**, 91s | **valid**, 113s | **valid**, 80s (2 calls) |
+| case_043 | false infeasible, 85s | **valid**, 431s | **valid**, 245s | **valid**, 343s (2 calls) | **valid**, 441s (2 calls) | **valid**, 245s (2 calls) |
+| case_044 | invalid (time_mismatch), 124s | **valid**, 87s | **valid**, 82s | **valid**, 107s | invalid (time_mismatch), 594s (2 calls) | **valid**, 234s (3 calls) |
+| case_045 | valid, 167s | valid, 131s | valid, 169s (2 calls) | valid, 46s | valid, 62s | valid, 77s (2 calls) |
+| case_046 | false infeasible, 12s | invalid (max_leg), 43s | invalid (max_leg), 48s | **valid**, 49s | **valid**, 59s | **valid**, 89s (2 calls) |
+| case_047 | false infeasible, 15s | **valid**, 59s | **valid**, 60s | **valid**, 90s (2 calls) | **valid**, 119s | **valid**, 95s (2 calls) |
+| case_048 | false infeasible, 11s | **valid**, 426s | **valid**, 1163s (2 calls) | **valid**, 499s (2 calls) | no answer (cut off), 1228s (2 calls) | **valid**, 603s (3 calls) |
+| case_049 | valid, 67s | valid, 71s | valid, 69s | valid, 110s | valid, 72s | valid, 138s (2 calls) |
+| case_050 | false infeasible, 14s | **valid**, 105s | **valid**, 187s | **valid**, 144s | **valid**, 124s | **valid**, 236s (2 calls) |
+| case_051 | false infeasible, 9s | **valid**, 110s | **valid**, 62s | **valid**, 65s | **valid**, 62s | **valid**, 163s (2 calls) |
+| case_052 | false infeasible, 13s | **valid**, 77s | **valid**, 124s (2 calls) | invalid (time_mismatch), 160s (2 calls) | **valid**, 139s (2 calls) | **valid**, 121s (2 calls) |
+| case_053 | false infeasible, 11s | invalid (missing_poi), 139s | **valid**, 272s (2 calls) | **valid**, 592s (2 calls) | **valid**, 208s | **valid**, 91s (3 calls) |
+| case_054 | valid, 202s | valid, 93s | valid, 130s | valid, 111s | valid, 128s | valid, 69s (2 calls) |
+| case_055 | valid, 109s | valid, 83s | valid, 121s | valid, 65s | valid, 67s | valid, 89s (2 calls) |
+| case_056 | false infeasible, 12s | **valid**, 135s | **valid**, 241s (2 calls) | **valid**, 120s (2 calls) | **valid**, 109s | **valid**, 117s (2 calls) |
+| case_057 | valid, 57s | valid, 79s | valid, 65s | valid, 59s | valid, 75s | valid, 71s (2 calls) |
+| case_058 | false infeasible, 14s | false infeasible, 169s | **valid**, 162s | **valid**, 281s (2 calls) | **valid**, 214s | **valid**, 129s (2 calls) |
+| case_059 | false infeasible, 13s | **valid**, 51s | **valid**, 80s | **valid**, 55s | **valid**, 55s | **valid**, 89s (2 calls) |
+
+S4 within its run, each plan scored before and after the review:
+
+| Before the review | Verdict | After the review | Cases |
+|---|---|---|---|
+| valid | correct, plan unchanged | valid | 17 |
+| valid | incorrect, but plan returned unchanged | valid | 2 (case_053, case_058) |
+| invalid (`max_leg`) | incorrect, plan revised | **valid** | 1 (case_054) |
+| valid | revised into an invalid plan | invalid | 0 |
+
+The review call took a median of 14s (11s to 20s) and cost $1.10 over the 20 cases.
 
 Findings:
 
 1. **S1 does almost all of the work.** On its own it cut false infeasibility from 12 to 1 and raised valid plans from 6 to 17. The model now builds plans instead of giving up, which is why the median time rises from 15s to 107s.
-2. **S2 adds little on these cases, within noise.** Base + S1 left 1 false claim (case_058), which the model had marked unproven, so S2 would have caught it. In the two runs with S2, 5 and 4 first calls claimed infeasibility, all marked unproven, and the retry turned every one into a plan, except case_048 under S3 (finding 5). So S2 works as designed, but how often it is needed varies between runs.
-3. **The impossible cases are not hurt.** In every safeguard step all 16 were claimed with `proven` true and a fitting proof kind, so S2 never fired on them.
-4. **S3 shows no gain.** Under Base + S1 + S2 + S3 the three earlier invalid cases (case_042, case_046, case_053) were all valid, but two others failed instead: case_041 had a visit shorter than its duration and case_044 started a visit before arriving. The invalid plans are one-off slips that move between runs rather than cases that fail every time, so a prompt reminder cannot target them, and 1 run per case cannot show a change of 1 or 2 cases.
-5. **Runaway calls.** case_048 is the slowest case in every safeguard step. Under S3 its S2 retry wrote 128k output tokens, the most the API allows, over 908s and was cut off before any answer, so it counts as no answer. A cap on time or tokens would be a separate safeguard.
+2. **S2 works as designed, and how often it is needed varies.** Base + S1 left 1 false claim (case_058), which the model had marked unproven, so S2 would have caught it. In the runs with S2, 4 to 7 first calls claimed infeasibility, all marked unproven, and the retry turned every one into a plan, except case_048 under S3 (finding 6).
+3. **Run-to-run noise is 1 or 2 cases.** The two runs of Base + S1 + S2 gave 18 and 19 valid. The invalid plans were case_042 and case_046 in run 1 and case_052 in run 2, each valid in the other run.
+4. **The impossible cases are not hurt.** In every safeguard step all 16 were claimed with `proven` true and a fitting proof kind, so S2 never fired and S4 never reviewed them.
+5. **S3 shows no gain; S4 does.** S3's reminder while planning left 3 invalid plans or no answer. S4's separate review caught the one invalid plan in its run (case_054, a hotel leg over `max_leg_travel`), revised it into a valid plan, and broke none of the 19 valid ones, giving 20 of 20. It added a median of 14s per case. Its two false alarms (case_053 and case_058) were harmless, since the model returned the plan unchanged. With only 1 invalid plan to fix in this run, S4 has been tested on one kind of slip.
+6. **Runaway calls.** case_048 is the slowest case in every safeguard step (426s to 1228s). Under S3 its S2 retry wrote 128k output tokens, the most the API allows, over 908s and was cut off before any answer. A cap on time or tokens would be a separate safeguard.
 
-Raw results: `results/schema_claude-sonnet-5-5_low_v5/` (Base), `results/schema_claude-sonnet-5-5_low_v6/` (Base + S1), `results/schema_proof_claude-sonnet-5-5_low_v6/` (Base + S1 + S2), `results/schema_proof_claude-sonnet-5-5_low_v7/` (Base + S1 + S2 + S3).
+Raw results: `results/schema_claude-sonnet-5-5_low_v5/` (Base), `results/schema_claude-sonnet-5-5_low_v6/` (Base + S1), `results/schema_proof_claude-sonnet-5-5_low_v6/` (Base + S1 + S2, files `_r0` for run 1 and `_r1` for run 2), `results/schema_proof_claude-sonnet-5-5_low_v7/` (Base + S1 + S2 + S3), `results/schema_proof_verify_claude-sonnet-5-5_low_v6/` (Base + S1 + S2 + S4).
 
 ## Earlier optimisation cases
 
@@ -409,8 +446,7 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 ## Next
 
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
-- Invalid plans remain (2 or 3 per run on the hard cases) and move between runs, so S3, a prompt reminder, did not help. Candidates without the checker: a second call in which the LLM checks its own plan (the existing self verification), or several samples with agreement.
-- Repeat runs per case, so that a change of 1 or 2 cases can be told apart from noise.
+- Test S4 on more invalid plans, for example a second run, since its run had only 1 to fix.
 - A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
