@@ -244,7 +244,7 @@ def run_case(solution, name, verbose):
         print(f"    - " + (reason or "the checker found no proof that no plan exists"))
         return reason is not None
     travel, errors, timetable = verify(data, result["plan"])
-    print(f"{name}  {elapsed}  {'INVALID' if errors else 'VALID'}  travel {travel} (not scored)")
+    print(f"{name}  {elapsed}  {'INVALID' if errors else 'VALID'}  travel {travel}")
     for e in errors:
         print(f"    - {e}")
     if verbose and timetable:

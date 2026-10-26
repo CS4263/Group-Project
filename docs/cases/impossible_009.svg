@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="396" viewBox="0 0 1080 396" role="img" aria-labelledby="t">
+<title id="t">impossible_009 · level b: map of POIs and opening hours per day</title>
+<style>
+svg { --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+      --grid: #e1e0d9; --base: #c3c2b7; --d60: #2a78d6; --d30: #eb6834; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+        --grid: #2c2c2a; --base: #383835; --d60: #3987e5; --d30: #d95926; }
+}
+text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.bg { fill: var(--surface); }
+.title { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.sub { fill: var(--ink2); font-size: 12px; }
+.lab { fill: var(--ink2); font-size: 11px; }
+.small { fill: var(--muted); font-size: 9px; }
+.row { fill: var(--ink2); font-size: 9px; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.base { stroke: var(--base); stroke-width: 1; }
+.d60 { fill: var(--d60); }
+.d30 { fill: var(--d30); }
+.ring { stroke: var(--surface); stroke-width: 2; }
+.hotel { fill: var(--ink); }
+.rule { stroke: var(--ink2); stroke-width: 1.5; fill: none; }
+.head { fill: var(--ink2); }
+.scale { stroke: var(--ink2); stroke-width: 2; stroke-linecap: round; }
+</style>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker></defs>
+<rect class="bg" width="1080" height="396"/>
+<text x="16" y="24" class="title">impossible_009 · level b</text>
+<text x="16" y="42" class="sub">1 day · 10 POIs · 3 ordering rules · max leg off · min rest off</text>
+<text x="901.6" y="40" class="lab">ordering rule (first → later)</text>
+<line class="rule" x1="875.6" y1="36" x2="893.6" y2="36" marker-end="url(#arrow)"/>
+<text x="788.4" y="40" class="lab">60-min visit</text>
+<circle class="d60" cx="778.4" cy="36" r="4.5"/>
+<text x="726.4" y="40" class="lab">hotel</text>
+<rect class="hotel" x="710.4" y="31" width="10" height="10" rx="2"/>
+<text x="16" y="56" class="lab">Map (distance ≈ travel time)</text>
+<path class="rule" d="M250.3,286.0 Q264.6,215.2 238.4,150.0" marker-end="url(#arrow)"/>
+<path class="rule" d="M178.5,289.7 Q128.7,256.4 70.9,256.0" marker-end="url(#arrow)"/>
+<path class="rule" d="M172.3,135.3 Q166.6,177.4 189.9,210.6" marker-end="url(#arrow)"/>
+<rect class="hotel ring" x="200.1" y="184.3" width="12" height="12" rx="2"/>
+<circle class="d60 ring" cx="173.2" cy="128.4" r="4.5"/>
+<circle class="d60 ring" cx="195.1" cy="217.9" r="4.5"/>
+<circle class="d60 ring" cx="57.0" cy="212.2" r="4.5"/>
+<circle class="d60 ring" cx="184.3" cy="293.6" r="4.5"/>
+<circle class="d60 ring" cx="128.9" cy="194.8" r="4.5"/>
+<circle class="d60 ring" cx="295.0" cy="239.3" r="4.5"/>
+<circle class="d60 ring" cx="61.9" cy="256.0" r="4.5"/>
+<circle class="d60 ring" cx="92.1" cy="233.8" r="4.5"/>
+<circle class="d60 ring" cx="235.0" cy="141.6" r="4.5"/>
+<circle class="d60 ring" cx="248.9" cy="292.9" r="4.5"/>
+<text x="213.1" y="193.3" text-anchor="start" class="lab">Hotel</text>
+<text x="180.2" y="131.4" text-anchor="start" class="small">P1</text>
+<text x="202.1" y="220.9" text-anchor="start" class="small">P2</text>
+<text x="64.0" y="215.2" text-anchor="start" class="small">P3</text>
+<text x="191.3" y="296.6" text-anchor="start" class="small">P4</text>
+<text x="135.9" y="197.8" text-anchor="start" class="small">P5</text>
+<text x="302.0" y="242.3" text-anchor="start" class="small">P6</text>
+<text x="54.9" y="259.0" text-anchor="end" class="small">P7</text>
+<text x="99.1" y="236.8" text-anchor="start" class="small">P8</text>
+<text x="242.0" y="144.6" text-anchor="start" class="small">P9</text>
+<text x="255.9" y="295.9" text-anchor="start" class="small">P10</text>
+<line class="scale" x1="20" y1="376" x2="98.8" y2="376"/>
+<text x="20" y="370" class="small">10 min</text>
+<text x="520" y="56" class="lab">Opening hours (each day 00:00–24:00)</text>
+<text x="809.0" y="72" text-anchor="middle" class="lab">Day 1</text>
+<line class="base" x1="554.0" y1="77" x2="554.0" y2="190"/>
+<line class="grid" x1="681.5" y1="77" x2="681.5" y2="190"/>
+<text x="681.5" y="201" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="809.0" y1="77" x2="809.0" y2="190"/>
+<text x="809.0" y="201" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="936.5" y1="77" x2="936.5" y2="190"/>
+<text x="936.5" y="201" text-anchor="middle" class="small">18</text>
+<line class="base" x1="1064.0" y1="77" x2="1064.0" y2="190"/>
+<text x="548" y="88" text-anchor="end" class="row">P1</text>
+<rect class="d60" x="872.8" y="82" width="35.4" height="7" rx="2"/>
+<text x="548" y="99" text-anchor="end" class="row">P2</text>
+<rect class="d60" x="766.5" y="93" width="35.4" height="7" rx="2"/>
+<text x="548" y="110" text-anchor="end" class="row">P3</text>
+<rect class="d60" x="894.0" y="104" width="70.8" height="7" rx="2"/>
+<text x="548" y="121" text-anchor="end" class="row">P4</text>
+<rect class="d60" x="954.2" y="115" width="79.7" height="7" rx="2"/>
+<text x="548" y="132" text-anchor="end" class="row">P5</text>
+<rect class="d60" x="748.8" y="126" width="44.3" height="7" rx="2"/>
+<text x="548" y="143" text-anchor="end" class="row">P6</text>
+<rect class="d60" x="940.0" y="137" width="39.0" height="7" rx="2"/>
+<text x="548" y="154" text-anchor="end" class="row">P7</text>
+<rect class="d60" x="931.2" y="148" width="132.8" height="7" rx="2"/>
+<text x="548" y="165" text-anchor="end" class="row">P8</text>
+<rect class="d60" x="732.9" y="159" width="104.5" height="7" rx="2"/>
+<text x="548" y="176" text-anchor="end" class="row">P9</text>
+<rect class="d60" x="819.6" y="170" width="83.2" height="7" rx="2"/>
+<text x="548" y="187" text-anchor="end" class="row">P10</text>
+<rect class="d60" x="840.9" y="181" width="40.7" height="7" rx="2"/>
+</svg>

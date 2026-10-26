@@ -1,0 +1,398 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="556" viewBox="0 0 1080 556" role="img" aria-labelledby="t">
+<title id="t">case_026 · T4_d5_n40_b04_dur60_b · level b: map of POIs and opening hours per day</title>
+<style>
+svg { --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+      --grid: #e1e0d9; --base: #c3c2b7; --d60: #2a78d6; --d30: #eb6834; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+        --grid: #2c2c2a; --base: #383835; --d60: #3987e5; --d30: #d95926; }
+}
+text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.bg { fill: var(--surface); }
+.title { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.sub { fill: var(--ink2); font-size: 12px; }
+.lab { fill: var(--ink2); font-size: 11px; }
+.small { fill: var(--muted); font-size: 9px; }
+.row { fill: var(--ink2); font-size: 9px; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.base { stroke: var(--base); stroke-width: 1; }
+.d60 { fill: var(--d60); }
+.d30 { fill: var(--d30); }
+.ring { stroke: var(--surface); stroke-width: 2; }
+.hotel { fill: var(--ink); }
+.rule { stroke: var(--ink2); stroke-width: 1.5; fill: none; }
+.head { fill: var(--ink2); }
+.scale { stroke: var(--ink2); stroke-width: 2; stroke-linecap: round; }
+</style>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker></defs>
+<rect class="bg" width="1080" height="556"/>
+<text x="16" y="24" class="title">case_026 · T4_d5_n40_b04_dur60_b · level b</text>
+<text x="16" y="42" class="sub">5 days · 40 POIs · 2 ordering rules · max leg off · min rest off</text>
+<text x="901.6" y="40" class="lab">ordering rule (first → later)</text>
+<line class="rule" x1="875.6" y1="36" x2="893.6" y2="36" marker-end="url(#arrow)"/>
+<text x="788.4" y="40" class="lab">60-min visit</text>
+<circle class="d60" cx="778.4" cy="36" r="4.5"/>
+<text x="726.4" y="40" class="lab">hotel</text>
+<rect class="hotel" x="710.4" y="31" width="10" height="10" rx="2"/>
+<text x="16" y="56" class="lab">Map (distance ≈ travel time)</text>
+<path class="rule" d="M336.6,114.2 Q230.8,192.2 186.1,313.6" marker-end="url(#arrow)"/>
+<path class="rule" d="M180.7,370.2 Q234.6,295.6 238.5,205.7" marker-end="url(#arrow)"/>
+<rect class="hotel ring" x="258.7" y="260.4" width="12" height="12" rx="2"/>
+<circle class="d60 ring" cx="133.8" cy="282.3" r="4.5"/>
+<circle class="d60 ring" cx="242.3" cy="309.9" r="4.5"/>
+<circle class="d60 ring" cx="291.2" cy="334.2" r="4.5"/>
+<circle class="d60 ring" cx="189.8" cy="162.2" r="4.5"/>
+<circle class="d60 ring" cx="318.4" cy="157.1" r="4.5"/>
+<circle class="d60 ring" cx="377.9" cy="322.6" r="4.5"/>
+<circle class="d60 ring" cx="320.5" cy="209.6" r="4.5"/>
+<circle class="d60 ring" cx="112.7" cy="377.5" r="4.5"/>
+<circle class="d60 ring" cx="339.0" cy="290.2" r="4.5"/>
+<circle class="d60 ring" cx="410.4" cy="348.5" r="4.5"/>
+<circle class="d60 ring" cx="404.0" cy="179.1" r="4.5"/>
+<circle class="d60 ring" cx="89.6" cy="209.8" r="4.5"/>
+<circle class="d60 ring" cx="283.6" cy="325.0" r="4.5"/>
+<circle class="d60 ring" cx="266.2" cy="453.3" r="4.5"/>
+<circle class="d60 ring" cx="455.0" cy="201.6" r="4.5"/>
+<circle class="d60 ring" cx="107.4" cy="258.6" r="4.5"/>
+<circle class="d60 ring" cx="342.2" cy="110.0" r="4.5"/>
+<circle class="d60 ring" cx="412.1" cy="215.8" r="4.5"/>
+<circle class="d60 ring" cx="155.7" cy="165.9" r="4.5"/>
+<circle class="d60 ring" cx="182.9" cy="322.1" r="4.5"/>
+<circle class="d60 ring" cx="57.0" cy="338.2" r="4.5"/>
+<circle class="d60 ring" cx="136.9" cy="242.7" r="4.5"/>
+<circle class="d60 ring" cx="361.9" cy="181.7" r="4.5"/>
+<circle class="d60 ring" cx="278.0" cy="251.8" r="4.5"/>
+<circle class="d60 ring" cx="283.4" cy="214.4" r="4.5"/>
+<circle class="d60 ring" cx="238.9" cy="196.7" r="4.5"/>
+<circle class="d60 ring" cx="383.5" cy="303.8" r="4.5"/>
+<circle class="d60 ring" cx="375.1" cy="384.9" r="4.5"/>
+<circle class="d60 ring" cx="186.4" cy="389.1" r="4.5"/>
+<circle class="d60 ring" cx="178.2" cy="162.9" r="4.5"/>
+<circle class="d60 ring" cx="210.8" cy="189.7" r="4.5"/>
+<circle class="d60 ring" cx="185.3" cy="281.1" r="4.5"/>
+<circle class="d60 ring" cx="176.6" cy="375.8" r="4.5"/>
+<circle class="d60 ring" cx="258.1" cy="150.0" r="4.5"/>
+<circle class="d60 ring" cx="119.1" cy="186.1" r="4.5"/>
+<circle class="d60 ring" cx="103.3" cy="212.0" r="4.5"/>
+<circle class="d60 ring" cx="338.8" cy="361.7" r="4.5"/>
+<circle class="d60 ring" cx="289.9" cy="472.0" r="4.5"/>
+<circle class="d60 ring" cx="154.5" cy="286.6" r="4.5"/>
+<circle class="d60 ring" cx="252.3" cy="127.6" r="4.5"/>
+<text x="271.7" y="269.4" text-anchor="start" class="lab">Hotel</text>
+<text x="126.8" y="285.3" text-anchor="end" class="small">P1</text>
+<text x="249.3" y="312.9" text-anchor="start" class="small">P2</text>
+<text x="298.2" y="337.2" text-anchor="start" class="small">P3</text>
+<text x="196.8" y="165.2" text-anchor="start" class="small">P4</text>
+<text x="325.4" y="160.1" text-anchor="start" class="small">P5</text>
+<text x="384.9" y="325.6" text-anchor="start" class="small">P6</text>
+<text x="327.5" y="212.6" text-anchor="start" class="small">P7</text>
+<text x="119.7" y="380.5" text-anchor="start" class="small">P8</text>
+<text x="346.0" y="293.2" text-anchor="start" class="small">P9</text>
+<text x="417.4" y="351.5" text-anchor="start" class="small">P10</text>
+<text x="411.0" y="182.1" text-anchor="start" class="small">P11</text>
+<text x="82.6" y="212.8" text-anchor="end" class="small">P12</text>
+<text x="276.6" y="328.0" text-anchor="end" class="small">P13</text>
+<text x="273.2" y="456.3" text-anchor="start" class="small">P14</text>
+<text x="462.0" y="204.6" text-anchor="start" class="small">P15</text>
+<text x="114.4" y="261.6" text-anchor="start" class="small">P16</text>
+<text x="349.2" y="113.0" text-anchor="start" class="small">P17</text>
+<text x="419.1" y="218.8" text-anchor="start" class="small">P18</text>
+<text x="148.7" y="168.9" text-anchor="end" class="small">P19</text>
+<text x="189.9" y="325.1" text-anchor="start" class="small">P20</text>
+<text x="64.0" y="341.2" text-anchor="start" class="small">P21</text>
+<text x="143.9" y="245.7" text-anchor="start" class="small">P22</text>
+<text x="368.9" y="184.7" text-anchor="start" class="small">P23</text>
+<text x="285.0" y="254.8" text-anchor="start" class="small">P24</text>
+<text x="290.4" y="217.4" text-anchor="start" class="small">P25</text>
+<text x="245.9" y="199.7" text-anchor="start" class="small">P26</text>
+<text x="390.5" y="306.8" text-anchor="start" class="small">P27</text>
+<text x="382.1" y="387.9" text-anchor="start" class="small">P28</text>
+<text x="193.4" y="392.1" text-anchor="start" class="small">P29</text>
+<text x="178.2" y="154.9" text-anchor="middle" class="small">P30</text>
+<text x="203.8" y="192.7" text-anchor="end" class="small">P31</text>
+<text x="178.3" y="284.1" text-anchor="end" class="small">P32</text>
+<text x="183.6" y="378.8" text-anchor="start" class="small">P33</text>
+<text x="251.1" y="153.0" text-anchor="end" class="small">P34</text>
+<text x="126.1" y="189.1" text-anchor="start" class="small">P35</text>
+<text x="110.3" y="215.0" text-anchor="start" class="small">P36</text>
+<text x="345.8" y="364.7" text-anchor="start" class="small">P37</text>
+<text x="296.9" y="475.0" text-anchor="start" class="small">P38</text>
+<text x="161.5" y="295.6" text-anchor="start" class="small">P39</text>
+<text x="259.3" y="130.6" text-anchor="start" class="small">P40</text>
+<line class="scale" x1="20" y1="536" x2="132.8" y2="536"/>
+<text x="20" y="530" class="small">10 min</text>
+<text x="520" y="56" class="lab">Opening hours (each day 00:00–24:00)</text>
+<text x="601.8" y="72" text-anchor="middle" class="lab">Day 1</text>
+<line class="base" x1="554.0" y1="77" x2="554.0" y2="520"/>
+<line class="grid" x1="577.9" y1="77" x2="577.9" y2="520"/>
+<text x="577.9" y="531" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="601.8" y1="77" x2="601.8" y2="520"/>
+<text x="601.8" y="531" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="625.7" y1="77" x2="625.7" y2="520"/>
+<text x="625.7" y="531" text-anchor="middle" class="small">18</text>
+<line class="base" x1="649.6" y1="77" x2="649.6" y2="520"/>
+<text x="705.4" y="72" text-anchor="middle" class="lab">Day 2</text>
+<line class="base" x1="657.6" y1="77" x2="657.6" y2="520"/>
+<line class="grid" x1="681.5" y1="77" x2="681.5" y2="520"/>
+<text x="681.5" y="531" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="705.4" y1="77" x2="705.4" y2="520"/>
+<text x="705.4" y="531" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="729.3" y1="77" x2="729.3" y2="520"/>
+<text x="729.3" y="531" text-anchor="middle" class="small">18</text>
+<line class="base" x1="753.2" y1="77" x2="753.2" y2="520"/>
+<text x="809.0" y="72" text-anchor="middle" class="lab">Day 3</text>
+<line class="base" x1="761.2" y1="77" x2="761.2" y2="520"/>
+<line class="grid" x1="785.1" y1="77" x2="785.1" y2="520"/>
+<text x="785.1" y="531" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="809.0" y1="77" x2="809.0" y2="520"/>
+<text x="809.0" y="531" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="832.9" y1="77" x2="832.9" y2="520"/>
+<text x="832.9" y="531" text-anchor="middle" class="small">18</text>
+<line class="base" x1="856.8" y1="77" x2="856.8" y2="520"/>
+<text x="912.6" y="72" text-anchor="middle" class="lab">Day 4</text>
+<line class="base" x1="864.8" y1="77" x2="864.8" y2="520"/>
+<line class="grid" x1="888.7" y1="77" x2="888.7" y2="520"/>
+<text x="888.7" y="531" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="912.6" y1="77" x2="912.6" y2="520"/>
+<text x="912.6" y="531" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="936.5" y1="77" x2="936.5" y2="520"/>
+<text x="936.5" y="531" text-anchor="middle" class="small">18</text>
+<line class="base" x1="960.4" y1="77" x2="960.4" y2="520"/>
+<text x="1016.2" y="72" text-anchor="middle" class="lab">Day 5</text>
+<line class="base" x1="968.4" y1="77" x2="968.4" y2="520"/>
+<line class="grid" x1="992.3" y1="77" x2="992.3" y2="520"/>
+<text x="992.3" y="531" text-anchor="middle" class="small">06</text>
+<line class="grid" x1="1016.2" y1="77" x2="1016.2" y2="520"/>
+<text x="1016.2" y="531" text-anchor="middle" class="small">12</text>
+<line class="grid" x1="1040.1" y1="77" x2="1040.1" y2="520"/>
+<text x="1040.1" y="531" text-anchor="middle" class="small">18</text>
+<line class="base" x1="1064.0" y1="77" x2="1064.0" y2="520"/>
+<text x="548" y="88" text-anchor="end" class="row">P1</text>
+<rect class="d60" x="600.5" y="82" width="35.5" height="7" rx="2"/>
+<rect class="d60" x="704.1" y="82" width="35.5" height="7" rx="2"/>
+<rect class="d60" x="807.7" y="82" width="35.5" height="7" rx="2"/>
+<rect class="d60" x="911.3" y="82" width="35.5" height="7" rx="2"/>
+<rect class="d60" x="1014.9" y="82" width="35.5" height="7" rx="2"/>
+<text x="548" y="99" text-anchor="end" class="row">P2</text>
+<rect class="d60" x="624.0" y="93" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="727.6" y="93" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="831.2" y="93" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="934.8" y="93" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="1038.4" y="93" width="25.6" height="7" rx="2"/>
+<text x="548" y="110" text-anchor="end" class="row">P3</text>
+<rect class="d60" x="586.2" y="104" width="9.3" height="7" rx="2"/>
+<rect class="d60" x="793.4" y="104" width="9.3" height="7" rx="2"/>
+<rect class="d60" x="897.0" y="104" width="9.3" height="7" rx="2"/>
+<rect class="d60" x="1000.6" y="104" width="9.3" height="7" rx="2"/>
+<text x="548" y="121" text-anchor="end" class="row">P4</text>
+<rect class="d60" x="610.8" y="115" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="714.4" y="115" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="921.6" y="115" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="1025.2" y="115" width="34.2" height="7" rx="2"/>
+<text x="548" y="132" text-anchor="end" class="row">P5</text>
+<rect class="d60" x="604.5" y="126" width="30.5" height="7" rx="2"/>
+<rect class="d60" x="708.1" y="126" width="30.5" height="7" rx="2"/>
+<rect class="d60" x="811.7" y="126" width="30.5" height="7" rx="2"/>
+<rect class="d60" x="915.3" y="126" width="30.5" height="7" rx="2"/>
+<rect class="d60" x="1018.9" y="126" width="30.5" height="7" rx="2"/>
+<text x="548" y="143" text-anchor="end" class="row">P6</text>
+<rect class="d60" x="603.1" y="137" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="706.7" y="137" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="913.9" y="137" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="1017.5" y="137" width="5.0" height="7" rx="2"/>
+<text x="548" y="154" text-anchor="end" class="row">P7</text>
+<rect class="d60" x="586.2" y="148" width="41.2" height="7" rx="2"/>
+<rect class="d60" x="689.8" y="148" width="41.2" height="7" rx="2"/>
+<rect class="d60" x="897.0" y="148" width="41.2" height="7" rx="2"/>
+<rect class="d60" x="1000.6" y="148" width="41.2" height="7" rx="2"/>
+<text x="548" y="165" text-anchor="end" class="row">P8</text>
+<rect class="d60" x="613.8" y="159" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="717.4" y="159" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="821.0" y="159" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="924.5" y="159" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="1028.2" y="159" width="11.9" height="7" rx="2"/>
+<text x="548" y="176" text-anchor="end" class="row">P9</text>
+<rect class="d60" x="608.1" y="170" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="711.7" y="170" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="815.3" y="170" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="918.9" y="170" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="1022.5" y="170" width="11.6" height="7" rx="2"/>
+<text x="548" y="187" text-anchor="end" class="row">P10</text>
+<rect class="d60" x="616.1" y="181" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="719.7" y="181" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="823.3" y="181" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="926.9" y="181" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="1030.5" y="181" width="11.6" height="7" rx="2"/>
+<text x="548" y="198" text-anchor="end" class="row">P11</text>
+<rect class="d60" x="579.9" y="192" width="39.2" height="7" rx="2"/>
+<rect class="d60" x="683.5" y="192" width="39.2" height="7" rx="2"/>
+<rect class="d60" x="787.1" y="192" width="39.2" height="7" rx="2"/>
+<rect class="d60" x="890.7" y="192" width="39.2" height="7" rx="2"/>
+<rect class="d60" x="994.3" y="192" width="39.2" height="7" rx="2"/>
+<text x="548" y="209" text-anchor="end" class="row">P12</text>
+<rect class="d60" x="698.4" y="203" width="15.6" height="7" rx="2"/>
+<rect class="d60" x="802.0" y="203" width="15.6" height="7" rx="2"/>
+<rect class="d60" x="905.6" y="203" width="15.6" height="7" rx="2"/>
+<rect class="d60" x="1009.2" y="203" width="15.6" height="7" rx="2"/>
+<text x="548" y="220" text-anchor="end" class="row">P13</text>
+<rect class="d60" x="602.8" y="214" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="706.4" y="214" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="810.0" y="214" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="913.6" y="214" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="1017.2" y="214" width="12.6" height="7" rx="2"/>
+<text x="548" y="231" text-anchor="end" class="row">P14</text>
+<rect class="d60" x="604.8" y="225" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="708.4" y="225" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="812.0" y="225" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="915.6" y="225" width="25.6" height="7" rx="2"/>
+<rect class="d60" x="1019.2" y="225" width="25.6" height="7" rx="2"/>
+<text x="548" y="242" text-anchor="end" class="row">P15</text>
+<rect class="d60" x="590.5" y="236" width="6.0" height="7" rx="2"/>
+<rect class="d60" x="694.1" y="236" width="6.0" height="7" rx="2"/>
+<rect class="d60" x="797.7" y="236" width="6.0" height="7" rx="2"/>
+<rect class="d60" x="901.3" y="236" width="6.0" height="7" rx="2"/>
+<rect class="d60" x="1004.9" y="236" width="6.0" height="7" rx="2"/>
+<text x="548" y="253" text-anchor="end" class="row">P16</text>
+<rect class="d60" x="589.9" y="247" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="693.5" y="247" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="797.1" y="247" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="1004.2" y="247" width="5.6" height="7" rx="2"/>
+<text x="548" y="264" text-anchor="end" class="row">P17</text>
+<rect class="d60" x="603.1" y="258" width="13.6" height="7" rx="2"/>
+<rect class="d60" x="706.7" y="258" width="13.6" height="7" rx="2"/>
+<rect class="d60" x="810.3" y="258" width="13.6" height="7" rx="2"/>
+<rect class="d60" x="913.9" y="258" width="13.6" height="7" rx="2"/>
+<text x="548" y="275" text-anchor="end" class="row">P18</text>
+<rect class="d60" x="624.4" y="269" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="728.0" y="269" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="831.6" y="269" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="935.2" y="269" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="1038.8" y="269" width="4.6" height="7" rx="2"/>
+<text x="548" y="286" text-anchor="end" class="row">P19</text>
+<rect class="d60" x="602.1" y="280" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="705.7" y="280" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="809.3" y="280" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="912.9" y="280" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="1016.5" y="280" width="5.0" height="7" rx="2"/>
+<text x="548" y="297" text-anchor="end" class="row">P20</text>
+<rect class="d60" x="622.7" y="291" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="726.3" y="291" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="829.9" y="291" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="933.5" y="291" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="1037.1" y="291" width="5.0" height="7" rx="2"/>
+<text x="548" y="308" text-anchor="end" class="row">P21</text>
+<rect class="d60" x="613.1" y="302" width="5.3" height="7" rx="2"/>
+<rect class="d60" x="716.7" y="302" width="5.3" height="7" rx="2"/>
+<rect class="d60" x="820.3" y="302" width="5.3" height="7" rx="2"/>
+<rect class="d60" x="923.9" y="302" width="5.3" height="7" rx="2"/>
+<rect class="d60" x="1027.5" y="302" width="5.3" height="7" rx="2"/>
+<text x="548" y="319" text-anchor="end" class="row">P22</text>
+<rect class="d60" x="596.5" y="313" width="15.9" height="7" rx="2"/>
+<rect class="d60" x="700.1" y="313" width="15.9" height="7" rx="2"/>
+<rect class="d60" x="803.7" y="313" width="15.9" height="7" rx="2"/>
+<rect class="d60" x="907.3" y="313" width="15.9" height="7" rx="2"/>
+<rect class="d60" x="1010.9" y="313" width="15.9" height="7" rx="2"/>
+<text x="548" y="330" text-anchor="end" class="row">P23</text>
+<rect class="d60" x="620.7" y="324" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="724.3" y="324" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="827.9" y="324" width="12.0" height="7" rx="2"/>
+<rect class="d60" x="1035.1" y="324" width="11.9" height="7" rx="2"/>
+<text x="548" y="341" text-anchor="end" class="row">P24</text>
+<rect class="d60" x="593.2" y="335" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="696.8" y="335" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="800.4" y="335" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="904.0" y="335" width="5.6" height="7" rx="2"/>
+<rect class="d60" x="1007.6" y="335" width="5.6" height="7" rx="2"/>
+<text x="548" y="352" text-anchor="end" class="row">P25</text>
+<rect class="d60" x="579.9" y="346" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="683.5" y="346" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="787.1" y="346" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="890.7" y="346" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="994.3" y="346" width="4.6" height="7" rx="2"/>
+<text x="548" y="363" text-anchor="end" class="row">P26</text>
+<rect class="d60" x="705.1" y="357" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="808.7" y="357" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="912.3" y="357" width="12.6" height="7" rx="2"/>
+<rect class="d60" x="1015.9" y="357" width="12.6" height="7" rx="2"/>
+<text x="548" y="374" text-anchor="end" class="row">P27</text>
+<rect class="d60" x="626.0" y="368" width="10.3" height="7" rx="2"/>
+<rect class="d60" x="729.6" y="368" width="10.3" height="7" rx="2"/>
+<rect class="d60" x="833.2" y="368" width="10.3" height="7" rx="2"/>
+<rect class="d60" x="936.8" y="368" width="10.3" height="7" rx="2"/>
+<rect class="d60" x="1040.4" y="368" width="10.3" height="7" rx="2"/>
+<text x="548" y="385" text-anchor="end" class="row">P28</text>
+<rect class="d60" x="591.2" y="379" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="694.8" y="379" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="798.4" y="379" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="1005.6" y="379" width="13.9" height="7" rx="2"/>
+<text x="548" y="396" text-anchor="end" class="row">P29</text>
+<rect class="d60" x="574.6" y="390" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="678.2" y="390" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="781.8" y="390" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="885.4" y="390" width="34.2" height="7" rx="2"/>
+<rect class="d60" x="989.0" y="390" width="34.2" height="7" rx="2"/>
+<text x="548" y="407" text-anchor="end" class="row">P30</text>
+<rect class="d60" x="608.1" y="401" width="15.3" height="7" rx="2"/>
+<rect class="d60" x="711.7" y="401" width="15.3" height="7" rx="2"/>
+<rect class="d60" x="815.3" y="401" width="15.3" height="7" rx="2"/>
+<rect class="d60" x="918.9" y="401" width="15.3" height="7" rx="2"/>
+<rect class="d60" x="1022.5" y="401" width="15.3" height="7" rx="2"/>
+<text x="548" y="418" text-anchor="end" class="row">P31</text>
+<rect class="d60" x="592.8" y="412" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="696.4" y="412" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="800.0" y="412" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="903.6" y="412" width="11.6" height="7" rx="2"/>
+<rect class="d60" x="1007.2" y="412" width="11.6" height="7" rx="2"/>
+<text x="548" y="429" text-anchor="end" class="row">P32</text>
+<rect class="d60" x="627.7" y="423" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="731.3" y="423" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="834.9" y="423" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="938.5" y="423" width="5.0" height="7" rx="2"/>
+<rect class="d60" x="1042.1" y="423" width="5.0" height="7" rx="2"/>
+<text x="548" y="440" text-anchor="end" class="row">P33</text>
+<rect class="d60" x="589.2" y="434" width="27.2" height="7" rx="2"/>
+<rect class="d60" x="692.8" y="434" width="27.2" height="7" rx="2"/>
+<rect class="d60" x="796.4" y="434" width="27.2" height="7" rx="2"/>
+<rect class="d60" x="900.0" y="434" width="27.2" height="7" rx="2"/>
+<rect class="d60" x="1003.6" y="434" width="27.2" height="7" rx="2"/>
+<text x="548" y="451" text-anchor="end" class="row">P34</text>
+<rect class="d60" x="603.1" y="445" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="706.7" y="445" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="810.3" y="445" width="13.9" height="7" rx="2"/>
+<rect class="d60" x="1017.5" y="445" width="13.9" height="7" rx="2"/>
+<text x="548" y="462" text-anchor="end" class="row">P35</text>
+<rect class="d60" x="601.1" y="456" width="10.6" height="7" rx="2"/>
+<rect class="d60" x="704.7" y="456" width="10.6" height="7" rx="2"/>
+<rect class="d60" x="808.3" y="456" width="10.6" height="7" rx="2"/>
+<rect class="d60" x="911.9" y="456" width="10.6" height="7" rx="2"/>
+<rect class="d60" x="1015.5" y="456" width="10.6" height="7" rx="2"/>
+<text x="548" y="473" text-anchor="end" class="row">P36</text>
+<rect class="d60" x="609.1" y="467" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="712.7" y="467" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="816.3" y="467" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="919.9" y="467" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="1023.5" y="467" width="4.6" height="7" rx="2"/>
+<text x="548" y="484" text-anchor="end" class="row">P37</text>
+<rect class="d60" x="612.1" y="478" width="30.9" height="7" rx="2"/>
+<rect class="d60" x="715.7" y="478" width="30.9" height="7" rx="2"/>
+<rect class="d60" x="922.9" y="478" width="30.9" height="7" rx="2"/>
+<rect class="d60" x="1026.5" y="478" width="30.9" height="7" rx="2"/>
+<text x="548" y="495" text-anchor="end" class="row">P38</text>
+<rect class="d60" x="617.1" y="489" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="720.7" y="489" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="824.3" y="489" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="927.9" y="489" width="4.6" height="7" rx="2"/>
+<rect class="d60" x="1031.5" y="489" width="4.6" height="7" rx="2"/>
+<text x="548" y="506" text-anchor="end" class="row">P39</text>
+<rect class="d60" x="580.9" y="500" width="28.5" height="7" rx="2"/>
+<rect class="d60" x="684.5" y="500" width="28.5" height="7" rx="2"/>
+<rect class="d60" x="788.1" y="500" width="28.5" height="7" rx="2"/>
+<rect class="d60" x="891.7" y="500" width="28.5" height="7" rx="2"/>
+<rect class="d60" x="995.3" y="500" width="28.5" height="7" rx="2"/>
+<text x="548" y="517" text-anchor="end" class="row">P40</text>
+<rect class="d60" x="617.7" y="511" width="31.9" height="7" rx="2"/>
+<rect class="d60" x="721.3" y="511" width="31.9" height="7" rx="2"/>
+<rect class="d60" x="824.9" y="511" width="31.9" height="7" rx="2"/>
+<rect class="d60" x="928.5" y="511" width="31.9" height="7" rx="2"/>
+<rect class="d60" x="1032.1" y="511" width="31.9" height="7" rx="2"/>
+</svg>

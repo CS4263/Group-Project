@@ -5,6 +5,7 @@ This file describes the format of the files in `input/` and `output/`.
 - `input/case_NNN.json` are the test cases given to a solver.
 - `input/impossible_NNN.json` are 16 unsolvable cases in the same format. See [IMPOSSIBLE.md](IMPOSSIBLE.md).
 - `output/case_NNN.json` and `output/impossible_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
+- [CASES.md](CASES.md) draws every input file: a map of the POIs and each POI's opening hours per day.
 
 Each case is a constraint satisfaction problem (CSP): a solver must find **any** plan that meets every rule. Travel is not optimised or scored.
 
@@ -13,7 +14,7 @@ Each case is a constraint satisfaction problem (CSP): a solver must find **any**
 - **Times** are integer **minutes since midnight** (`540` = 09:00). Every time falls within one day, from `0` (00:00) to `1440` (24:00).
 - **Days** are given by list position: index `0` is Day 1. Times are never pushed past 1440 to mean a later day.
 - **Travel times and durations** are integer minutes.
-- The `id` field inside each `case_NNN` file still holds the original generator name, for example `d5_n40_01_b` or `T4_d5_n40_b04_dur30_c`. The case number comes from the file name.
+- The `id` field inside each `case_NNN` file still holds the original generator name, for example `d5_n40_01_b` or `T4_d5_n40_b04_dur30_c`. In the bridge cases `case_040`–`case_049` it is the hard case's name plus `_s<spare minutes>` (see [Current cases](#3-current-cases)). The case number comes from the file name.
 
 ---
 
@@ -126,22 +127,32 @@ Removed from the earlier (optimisation) format: `planted_plan`, `best_travel` an
 
 ## 3. Current cases
 
-All 59 cases have 5 days and 40 POIs and are solvable. `case_001`–`case_039` pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
+All 69 cases have 5 days and 40 POIs and are solvable. `case_001`–`case_039` pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
 
 | Cases | Source | Visits | Count |
 |---|---|---|---|
 | `case_001`–`case_015` | 4 base instances (`d5_n40_01`–`04`), each at levels a–d except `d5_n40_03` at level d | 30 and 60 min mixed | 15 |
 | `case_016`–`case_028` | Earlier 5-day cases (`T4_d5_n40_*`) that pass the same gate | 30 or 60 min | 13 |
 | `case_029`–`case_039` | 3 more base instances (`d5_n40_05`–`07`), each at levels a–d except `d5_n40_07` at level d | 30 and 60 min mixed | 11 |
-| `case_040`–`case_059` | Hard cases (`d5_n40_hb*_d`), all at level d | 30 and 60 min mixed | 20 |
+| `case_040`–`case_049` | Bridge cases: 10 of the hard cases, loosened (`d5_n40_hb*_d_s*`), all at level d | 30 and 60 min mixed | 10 |
+| `case_050`–`case_069` | Hard cases (`d5_n40_hb*_d`), all at level d | 30 and 60 min mixed | 20 |
 
 | Level | a | b | c | d |
 |---|---|---|---|---|
-| Cases | 10 | 11 | 9 | 29 |
+| Cases | 10 | 11 | 9 | 39 |
 
-In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_040`–`case_059` also have one window per case, from 09:00 to a close between 16:11 and 17:17. `case_016`–`case_028` have varied windows.
+In `case_001`–`case_015` and `case_029`–`case_039`, every open window is the same within a case (09:00 to a close between 17:00 and 18:07). `case_040`–`case_069` also have one window per case, from 09:00 to a close between 16:11 and 17:42. `case_016`–`case_028` have varied windows.
 
-`case_040`–`case_059` are built to be hard. Each has 3 ordering rules (at least 2 with the two POIs on different days of the planted plan), `max_leg_travel` set to the planted plan's longest leg, and `min_rest` set to the longest rest the planted plan can take on every day (at least 38 min). CP-SAT (1 worker, seed 0) found no plan within 600 s on any of them, so solvability is proven by a planted plan, which is kept outside this repo. The CSP solver (`solution.py`, commit b925953) found a plan within 600 s on only `case_050` (72 s).
+`case_050`–`case_069` are built to be hard. Each has 3 ordering rules (at least 2 with the two POIs on different days of the planted plan), `max_leg_travel` set to the planted plan's longest leg, and `min_rest` set to the longest rest the planted plan can take on every day (at least 38 min). CP-SAT (1 worker, seed 0) found no plan within 600 s on any of them, so solvability is proven by a planted plan, which is kept outside this repo. The CSP solver (`solution.py`, commit b925953) found a plan within 600 s on only `case_060` (72 s). They were `case_040`–`case_059` until the bridge cases were added.
+
+`case_040`–`case_049` bridge the jump from `case_039` to the hard cases. `scripts/make_bridge.py` copies one hard case for each and loosens it by s spare minutes: 50, 40, 31, 25, 19, 15, 12, 10, 8 and 6, so each case keeps about 4/5 of the spare time of the one before.
+
+- every window closes s minutes later
+- `min_rest` is s minutes shorter, but at least 5
+- `max_leg_travel` is s // 6 minutes longer
+- only the first 1, 2 or 3 ordering rules are kept: 1 in `case_040`–`case_043`, 2 in `case_044`–`case_046`, 3 in `case_047`–`case_049`
+
+Each change only allows more plans, so the hard case's planted plan still proves the bridge case solvable. The CSP solver also finds a plan for every bridge case. The hard case used at each step was picked so that the CSP solver's time rises step by step; the times are in [STATUS.md](STATUS.md#bridge-cases-case_040-to-case_049).
 
 ## 4. Impossible cases
 
