@@ -1,6 +1,7 @@
 """Workflow control logic, driven by a scripted fake client instead of a model."""
 
 import copy
+import dataclasses
 import json
 
 import pytest
@@ -210,3 +211,109 @@ def test_v5_drops_the_objective_and_keeps_the_strict_infeasibility_rule():
     assert prompts.EXAMPLE_TRAVEL_TOTAL not in v5
     assert v5 == v4.replace(prompts.OBJECTIVE_RULE, prompts.GOAL_RULE).replace(prompts.EXAMPLE_TRAVEL_TOTAL, "")
     assert prompts.render(INSTANCE, "v5") == prompts.render(INSTANCE, "v2")
+
+
+def test_v6_replaces_the_infeasibility_rule_with_the_proof_rule():
+    v5, v6 = prompts.system_prompt("v5", False), prompts.system_prompt("v6", False)
+    assert prompts.PROOF_RULE in v6 and prompts.STRICT_INFEASIBLE_RULE not in v6
+    assert '"proven"' in v6 and '"proven"' not in v5
+    assert prompts.render(INSTANCE, "v6") == prompts.render(INSTANCE, "v5")
+
+
+UNPROVEN = {"status": "infeasible", "days": None, "reason": "looks too tight", "conflict_pois": None,
+            "proof_kind": "capacity_bound", "proven": False}
+PROVEN = dict(UNPROVEN, reason="P1 is closed on every day", proof_kind="always_closed", proven=True)
+
+
+def run_proof(texts):
+    client = FakeClient(texts)
+    return Planner(client, dataclasses.replace(CONFIGS["schema_proof"], prompt="v6")).run(INSTANCE), client
+
+
+def test_unproven_claim_gets_one_more_call_asking_for_a_plan():
+    result, client = run_proof([reply(UNPROVEN), reply(VALID)])
+    assert result.returned == VALID and len(client.prompts) == 2
+    assert "looks too tight" in client.prompts[1]
+    assert result.attempts[1]["role"] == "unproven"
+
+
+def test_proven_claim_is_returned_without_another_call():
+    result, client = run_proof([reply(PROVEN)])
+    assert result.returned == PROVEN and len(client.prompts) == 1
+
+
+def test_a_second_unproven_claim_is_returned_as_is():
+    result, client = run_proof([reply(UNPROVEN), reply(UNPROVEN)])
+    assert result.returned == UNPROVEN and len(client.prompts) == 2
+
+
+def test_proof_retry_ignores_the_checker():
+    result, client = run_proof([reply(BROKEN)])
+    assert result.returned == BROKEN and len(client.prompts) == 1
+
+
+def test_v7_is_v6_plus_the_audit_rule():
+    v6, v7 = prompts.system_prompt("v6", False), prompts.system_prompt("v7", False)
+    assert prompts.AUDIT_RULE not in v6
+    assert v7 == v6.replace(prompts.PROOF_RULE, prompts.PROOF_RULE + "\n" + prompts.AUDIT_RULE)
+    assert prompts.render(INSTANCE, "v7") == prompts.render(INSTANCE, "v6")
+
+
+def run_proof_verify(texts):
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify"], prompt="v6")
+    return Planner(client, config).run(INSTANCE), client
+
+
+def test_proof_verify_reviews_a_plan_once():
+    review = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": VALID}
+    result, client = run_proof_verify([reply(BROKEN), reply(review)])
+    assert result.returned == VALID and len(client.prompts) == 2
+    assert result.attempts[1]["role"] == "verify"
+
+
+def test_proof_verify_does_not_review_a_proven_claim():
+    result, client = run_proof_verify([reply(PROVEN)])
+    assert result.returned == PROVEN and len(client.prompts) == 1
+
+
+def test_proof_verify_reviews_the_plan_from_the_retry():
+    ok = {"verdict": "correct", "issues": [], "revised": VALID}
+    result, client = run_proof_verify([reply(UNPROVEN), reply(VALID), reply(ok)])
+    assert result.returned == VALID
+    assert [a["role"] for a in result.attempts] == ["plan", "unproven", "verify"]
+
+
+def test_v8_lists_only_allowed_legs_nearest_first():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = 25
+    text = prompts.render(instance, "v8")
+    assert "H: P1 20, P3 25" in text and "P2: P1 15, P3 20" in text
+    assert "P1: P2 15, H 20" in text and "max_leg_travel (25)" in text
+    assert text.split("Travel minutes")[0] == prompts.render(instance, "v6").split("Travel minutes")[0]
+    v6, v8 = prompts.system_prompt("v6", False), prompts.system_prompt("v8", False)
+    example = prompts.EXAMPLE_INSTANCE
+    assert v8 == v6.replace(prompts.render(example, "v6"), prompts.render(example, "v8"))
+
+
+def test_v8_without_a_leg_limit_matches_v6():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = None
+    assert prompts.render(instance, "v8") == prompts.render(instance, "v6")
+
+
+def test_v9_lists_only_allowed_legs_in_the_v6_order():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = 25
+    text = prompts.render(instance, "v9")
+    assert "H: P1 20, P3 25" in text and "P1: H 20, P2 15" in text and "max_leg_travel (25)" in text
+    assert text.split("Travel minutes")[0] == prompts.render(instance, "v6").split("Travel minutes")[0]
+    v6, v9 = prompts.system_prompt("v6", False), prompts.system_prompt("v9", False)
+    example = prompts.EXAMPLE_INSTANCE
+    assert v9 == v6.replace(prompts.render(example, "v6"), prompts.render(example, "v9"))
+
+
+def test_v9_without_a_leg_limit_matches_v6():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = None
+    assert prompts.render(instance, "v9") == prompts.render(instance, "v6")

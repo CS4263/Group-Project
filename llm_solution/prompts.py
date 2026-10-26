@@ -11,6 +11,18 @@ Prompt versions:
 - v5: v4 for the constraint satisfaction cases: the travel objective is
   replaced by the goal of any valid itinerary, and the example no longer
   totals its travel.
+- v6: v5 with the infeasibility rule replaced by a proof rule: a claim must
+  name one of a fixed list of proof kinds and say whether it is proven, and an
+  estimate or a failed search does not count. The output gains the
+  proof_kind and proven fields.
+- v7: v6 plus an audit rule: before answering with a plan, the model checks
+  it against a short list (every POI once, every leg including hotel legs,
+  recomputed times, rest) and fixes what fails.
+- v8: v6 with the travel rows cut to the legs allowed by max_leg_travel,
+  nearest first. Nothing else changes; without max_leg_travel the rows are as
+  in v6.
+- v9: v8 with the allowed legs listed in the fixed v6 order instead of
+  nearest first. Without max_leg_travel the rows are as in v6.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -21,7 +33,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -46,6 +58,23 @@ GOAL_RULE = """\
 
 STRICT_INFEASIBLE_RULE = """\
 Answer "infeasible" only if you can name a specific contradiction, such as ordering rules that form a cycle, or POIs whose windows, durations and travel times cannot all fit into the days they are open. Not having found a plan yet is not a contradiction: try other day assignments and orders, and if you still have no valid itinerary, return your best complete itinerary instead."""
+
+PROOF_RULE = """\
+Answer "infeasible" only with a proof, and name its kind in proof_kind:
+- always_closed: a POI is closed on every day.
+- window_too_short: on every day a POI is open, its latest start is before its open time.
+- window_clash: POIs whose windows, durations and travel times cannot all fit into the days they are open.
+- ordering_cycle: ordering rules that form a cycle.
+- ordering_vs_hours: an ordering rule that the POIs' open days and hours make impossible to meet.
+- capacity_bound: the time some visits need exceeds the time available, where every term is an exact sum or a guaranteed minimum, such as each POI's cheapest incoming leg. Words like "about", "roughly" or "looks too tight" mean it is an estimate, not a proof.
+Set proven to true only if every step of the reason can be checked against the instance. An estimate or a failed search is not a proof: legs between nearby POIs are often much shorter than the average leg, and the legs from and to the hotel can fall outside the POIs' opening hours. Without a proof, keep searching: try other day assignments and orders, and return your best complete itinerary."""
+
+AUDIT_RULE = """\
+Before you answer with a plan, check it against this list and fix anything that fails:
+- Coverage: count the POIs across all days. Every POI in the list appears exactly once.
+- Legs: every leg is at most max_leg_travel, including each day's first leg from the hotel and last leg back to the hotel.
+- Times: on each day, recompute every arrival as the previous departure plus the travel minutes. Each start equals its arrival and is at or after opening, each end equals the start plus that POI's duration and is at or before closing, and the return equals the last departure plus the travel back to the hotel.
+- Rest: on each day with 2 or more visits, exactly one rest block of at least min_rest, starting when a visit ends, and never after the last visit."""
 
 FORMAT = """\
 Output format: a single JSON object.
@@ -134,6 +163,13 @@ Suggested approach:
 5. Keep every leg within max_leg_travel and prefer short legs to reduce total travel."""
 
 
+CONFLICT_FIELD = '  "conflict_pois": null, or the POI ids that make it impossible\n}'
+PROOF_FIELDS = (
+    '  "conflict_pois": null, or the POI ids that make it impossible,\n'
+    '  "proof_kind": null, or the kind of proof (see the infeasibility rule),\n'
+    '  "proven": null, or true only if the reason is a proof\n}')
+
+
 def render(instance: dict, version: str) -> str:
     """The instance as the LLM sees it."""
     if version == "v1":
@@ -154,8 +190,27 @@ def render(instance: dict, version: str) -> str:
                    else f"Day {d} {h['open']} to {h['close']} (latest start {h['close'] - p['duration']})"
                    for d, h in enumerate(p["hours"], 1)]
         lines.append(f"{p['id']} {p['duration']} min: " + "; ".join(windows))
-    lines += ["", "Travel minutes, one row per origin (origin: destination minutes, ...):"]
     nodes, matrix = instance["travel"]["nodes"], instance["travel"]["minutes"]
+    limit = c["max_leg_travel"]
+    if version == "v8" and limit is not None:
+        # Only restates rule 8: legs over the limit are left out, the rest sorted nearest first.
+        lines += ["", f"Travel minutes, allowed legs only, one row per origin, nearest first "
+                      f"(origin: destination minutes, ...). A leg that is not listed takes longer than "
+                      f"max_leg_travel ({limit}) and may not be used:"]
+        for i, a in enumerate(nodes):
+            legs = sorted((matrix[i][j], j) for j in range(len(nodes)) if j != i and matrix[i][j] <= limit)
+            lines.append(f"{a}: " + (", ".join(f"{nodes[j]} {t}" for t, j in legs) or "none"))
+        return "\n".join(lines)
+    if version == "v9" and limit is not None:
+        # Only restates rule 8: legs over the limit are left out, the rest kept in the v6 order.
+        lines += ["", f"Travel minutes, allowed legs only, one row per origin, in the same order as the nodes "
+                      f"(origin: destination minutes, ...). A leg that is not listed takes longer than "
+                      f"max_leg_travel ({limit}) and may not be used:"]
+        for i, a in enumerate(nodes):
+            legs = [f"{b} {matrix[i][j]}" for j, b in enumerate(nodes) if j != i and matrix[i][j] <= limit]
+            lines.append(f"{a}: " + (", ".join(legs) or "none"))
+        return "\n".join(lines)
+    lines += ["", "Travel minutes, one row per origin (origin: destination minutes, ...):"]
     for i, a in enumerate(nodes):
         lines.append(f"{a}: " + ", ".join(f"{b} {matrix[i][j]}" for j, b in enumerate(nodes) if j != i))
     return "\n".join(lines)
@@ -163,15 +218,23 @@ def render(instance: dict, version: str) -> str:
 
 def system_prompt(version: str, code_times: bool) -> str:
     rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
-    if version == "v5":
+    if version in ("v6", "v7", "v8", "v9"):
+        rules = RULES.replace(INFEASIBLE_RULE, PROOF_RULE)
+    if version in ("v5", "v6", "v7", "v8", "v9"):
         rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
+    if version == "v7":
+        rules += "\n" + AUDIT_RULE
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
+    if version in ("v6", "v7", "v8", "v9"):
+        output_format = output_format.replace(CONFLICT_FIELD, PROOF_FIELDS)
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
-    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version == "v5" else EXAMPLE_REASONING
+    if version in ("v6", "v7", "v8", "v9"):
+        answer = {**answer, "proof_kind": None, "proven": None}
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9") else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
              + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":
@@ -197,6 +260,14 @@ def feedback_prompt(instance: dict, version: str, previous_text: str, violations
             f"Your previous itinerary was:\n{previous_text}\n\n"
             f"An independent checker found these violations:\n{listed}\n\n"
             f"Produce a corrected, complete itinerary. {answer_tail(structured)}")
+
+
+def unproven_prompt(instance: dict, version: str, claim: dict, structured: bool) -> str:
+    return (f"{render(instance, version)}\n\n"
+            f"Your previous answer said no valid itinerary exists, without a proof:\n{claim.get('reason')}\n\n"
+            "An estimate or a failed search is not accepted. Build a complete itinerary: assign the POIs to days, "
+            "respecting open days and ordering rules, then schedule each day. Answer \"infeasible\" again only "
+            f"with proven set to true and one of the listed proof kinds. {answer_tail(structured)}")
 
 
 IMPROVE_VERSION = "improve_v2"
