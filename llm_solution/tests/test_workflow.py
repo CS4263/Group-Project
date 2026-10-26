@@ -282,3 +282,21 @@ def test_proof_verify_reviews_the_plan_from_the_retry():
     result, client = run_proof_verify([reply(UNPROVEN), reply(VALID), reply(ok)])
     assert result.returned == VALID
     assert [a["role"] for a in result.attempts] == ["plan", "unproven", "verify"]
+
+
+def test_v8_lists_only_allowed_legs_nearest_first():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = 25
+    text = prompts.render(instance, "v8")
+    assert "H: P1 20, P3 25" in text and "P2: P1 15, P3 20" in text
+    assert "P1: P2 15, H 20" in text and "max_leg_travel (25)" in text
+    assert text.split("Travel minutes")[0] == prompts.render(instance, "v6").split("Travel minutes")[0]
+    v6, v8 = prompts.system_prompt("v6", False), prompts.system_prompt("v8", False)
+    example = prompts.EXAMPLE_INSTANCE
+    assert v8 == v6.replace(prompts.render(example, "v6"), prompts.render(example, "v8"))
+
+
+def test_v8_without_a_leg_limit_matches_v6():
+    instance = copy.deepcopy(INSTANCE)
+    instance["constraints"]["max_leg_travel"] = None
+    assert prompts.render(instance, "v8") == prompts.render(instance, "v6")
