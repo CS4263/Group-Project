@@ -257,3 +257,28 @@ def test_v7_is_v6_plus_the_audit_rule():
     assert prompts.AUDIT_RULE not in v6
     assert v7 == v6.replace(prompts.PROOF_RULE, prompts.PROOF_RULE + "\n" + prompts.AUDIT_RULE)
     assert prompts.render(INSTANCE, "v7") == prompts.render(INSTANCE, "v6")
+
+
+def run_proof_verify(texts):
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify"], prompt="v6")
+    return Planner(client, config).run(INSTANCE), client
+
+
+def test_proof_verify_reviews_a_plan_once():
+    review = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": VALID}
+    result, client = run_proof_verify([reply(BROKEN), reply(review)])
+    assert result.returned == VALID and len(client.prompts) == 2
+    assert result.attempts[1]["role"] == "verify"
+
+
+def test_proof_verify_does_not_review_a_proven_claim():
+    result, client = run_proof_verify([reply(PROVEN)])
+    assert result.returned == PROVEN and len(client.prompts) == 1
+
+
+def test_proof_verify_reviews_the_plan_from_the_retry():
+    ok = {"verdict": "correct", "issues": [], "revised": VALID}
+    result, client = run_proof_verify([reply(UNPROVEN), reply(VALID), reply(ok)])
+    assert result.returned == VALID
+    assert [a["role"] for a in result.attempts] == ["plan", "unproven", "verify"]

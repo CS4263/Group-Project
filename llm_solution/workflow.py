@@ -25,6 +25,7 @@ class Config:
     code_times: bool = False     # LLM picks order, departure and rest length; code fills in times
     improve_rounds: int = 0      # after a valid plan, ask the LLM for one with less travel (needs the checker)
     proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 or v7)
+    verify_rounds: int = MAX_ROUNDS  # cap on self verification rounds
 
 
 CONFIGS = {
@@ -39,6 +40,7 @@ CONFIGS = {
     "all": Config(structured=True, checker="retry", self_verify=True, samples=5),
     "schema_retry_improve": Config(structured=True, checker="retry", improve_rounds=1),
     "schema_proof": Config(structured=True, proof_retry=True),
+    "schema_proof_verify": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1),
 }
 
 
@@ -133,8 +135,9 @@ class Planner:
                                         prompts.unproven_prompt(instance, version, obj, structured))
 
         if self.config.self_verify:
-            for _ in range(MAX_ROUNDS):
-                if obj is None:
+            for _ in range(self.config.verify_rounds):
+                # With the proof retry, a claim already carries the LLM's own proof, so only plans are reviewed.
+                if obj is None or (self.config.proof_retry and is_infeasible_claim(obj)):
                     break
                 review, _, _ = self.ask(instance, attempts, "verify", sample,
                                         prompts.verify_prompt(instance, version, json.dumps(obj), structured))
