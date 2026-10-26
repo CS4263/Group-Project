@@ -18,11 +18,14 @@ Code and usage: `llm_solution/README.md`.
   | `v4` | `v2` with the infeasibility rule rewritten: claim infeasible only with a specific contradiction, otherwise return the best complete plan |
   | `v5` | `v4` for the constraint satisfaction cases: the travel objective is replaced by "any itinerary that meets the rules is correct", with a hint to prefer short legs when days are full |
   | `v6` | `v5` with a proof rule for infeasibility: a claim names a proof kind and says whether it is proven; an estimate or a failed search does not count |
+  | `v7` | `v6` plus a pre-answer audit list (S3) |
+  | `v8` | `v6` with each travel row cut to the legs within `max_leg_travel`, nearest first (S5) |
+  | `v9` | `v6` with each travel row cut to the legs within `max_leg_travel`, in the fixed node order (S5b) |
 
 - **Code times option.** The LLM picks order, departure and rest length, and `timing.py` adds up the times. It makes no choices.
 - **Model clients.** The Claude API with `CLAUDE_API_TOKEN` (the default), the local `claude -p` command for running without an API key (`--client cli`), and the DeepSeek API.
 - **Evaluation** (`llm_solution/evaluate.py`). Scores every returned plan offline against the answer keys. Outcomes are `valid`, `invalid`, `abstained`, `correct_infeasible` and `false_infeasible`, plus gap, calls, tokens and wall time. Runs resume after an interruption. A call that produces no model output (for example a spend limit) stops the run without saving it.
-- **Tests.** 54 tests, none of which call a model.
+- **Tests.** 58 tests, none of which call a model.
 
 ### Constraint satisfaction cases
 
@@ -293,6 +296,25 @@ The review prompt, after the instance:
 
 The prompt ends with the output format for the verdict, the issues and the revised itinerary. The prompt text is the existing `verify_prompt`, unchanged.
 
+### S5 Allowed legs only, and S5b in fixed order
+
+S5 is the first safeguard aimed at speed rather than accuracy. S5b is a second version of the same idea, not a step on top of S5: a prompt has one travel layout, so each is tested on Base + S1 + S2 + S4.
+
+- **Problem it targets.** Time. The travel matrix is 69% of the instance text, and most of its legs can never be used: on case_048 only 642 of the 1640 legs are within `max_leg_travel`. The idea was that a shorter table means less to read and less hidden thinking spent ruling out legs.
+- **Trigger.** Every case with a `max_leg_travel`. Without one, the prompt is the same as `v6`.
+- **What it does.** S5 (`v8`) lists, for each origin, only the legs within the limit, nearest first. S5b (`v9`) lists the same legs in the fixed node order used by `v6`. Both say that a leg that is not listed takes longer than `max_leg_travel` and may not be used. Everything else, including the worked example's layout, follows the same change.
+- **What it reads.** The instance only. It restates rule 8 in a shorter form and makes no choices for the model.
+- **Code.** `render` in `llm_solution/prompts.py`. Run with `--config schema_proof_verify --prompt v8` (S5) or `--prompt v9` (S5b).
+- **Status.** Not kept. Input fell by about 30%, but output tokens, which is where the time goes, barely moved, and accuracy did not improve (see [S5 and S5b results](#s5-and-s5b-results)). The stack stays Base + S1 + S2 + S4.
+
+A travel row as the model sees it, on case_041:
+
+> S5: `P12: P7 11, P37 11, P10 12, P3 14, P18 15, P13 16, P11 17`
+>
+> S5b: `P12: P3 14, P7 11, P10 12, P11 17, P13 16, P18 15, P37 11`
+
+S5b was added after the S5 review misread a leg in the sorted layout (finding 2 of the S5 and S5b results). A first version of S5b kept every destination and printed a dash for a leg over the limit, but it was only about 5% shorter than `v6` (17.4k characters against 18.3k on case_048, S5 is 10.7k), since most travel times are 1 or 2 digits. It was replaced by the fixed order version before any run.
+
 ## Safeguard results
 
 Every step: `claude-sonnet-5-5` at low effort, API, calls one at a time, checker used only to score.
@@ -358,7 +380,56 @@ Findings:
 5. **S3 shows no gain; S4 does.** S3's reminder while planning left 3 invalid plans or no answer. S4's separate review caught the one invalid plan in its run (case_054, a hotel leg over `max_leg_travel`), revised it into a valid plan, and broke none of the 19 valid ones, giving 20 of 20. It added a median of 14s per case. Its two false alarms (case_053 and case_058) were harmless, since the model returned the plan unchanged. With only 1 invalid plan to fix in this run, S4 has been tested on one kind of slip.
 6. **Runaway calls.** case_048 is the slowest case in every safeguard step (426s to 1228s). Under S3 its S2 retry wrote 128k output tokens, the most the API allows, over 908s and was cut off before any answer. A cap on time or tokens would be a separate safeguard.
 
-Raw results: `results/schema_claude-sonnet-5-5_low_v5/` (Base), `results/schema_claude-sonnet-5-5_low_v6/` (Base + S1), `results/schema_proof_claude-sonnet-5-5_low_v6/` (Base + S1 + S2, files `_r0` for run 1 and `_r1` for run 2), `results/schema_proof_claude-sonnet-5-5_low_v7/` (Base + S1 + S2 + S3), `results/schema_proof_verify_claude-sonnet-5-5_low_v6/` (Base + S1 + S2 + S4).
+### S5 and S5b results
+
+S5 has two full runs on the hard and impossible cases. S5b was run twice on the 7 cases that failed in any earlier run with S1 + S2 (case_041, case_042, case_044, case_046, case_048, case_052, case_056).
+
+All 20 hard cases:
+
+| | + S1 + S2 + S4 | + S5, run 1 | + S5, run 2 |
+|---|---|---|---|
+| Valid | 20 | 18 | 18 |
+| Invalid or no answer | 0 | 2 | 2 |
+| Median wall time | 119s | 104s | 137s |
+| Wall time range | 69s to 603s | 66s to 1176s | 65s to 297s |
+| Valid plans in under 600s | 19 | 17 | 18 |
+| Median input tokens per case | 30.1k | 21.4k (both runs) | |
+| Median output tokens per case | 15.7k | 15.3k (both runs) | |
+| Cost | $5.52 | $5.81 | $4.98 |
+| Impossible cases: correct | 16 of 16 | 16 of 16 | 16 of 16 |
+| Impossible cases: median wall time | 4.0s | 4.0s | 4.1s |
+
+The 7 cases that failed in an earlier run, all on Base + S1 + S2 + S4:
+
+| | S4 (1 run) | S5 (2 runs) | S5b (2 runs) |
+|---|---|---|---|
+| Valid | 7 of 7 | 10 of 14 | 12 of 14 |
+| Median wall time | 121s | 105s | 114s |
+| Slowest | 603s | 1176s | 1725s |
+| Median input tokens | 30.3k | 20.1k | 20.5k |
+| Median output tokens | 17.1k | 15.2k | 16.5k |
+| Cost per run | $2.49 | $2.12 | $3.18 |
+
+| Case | S5, run 1 | S5, run 2 | S5b, run 1 | S5b, run 2 |
+|---|---|---|---|---|
+| case_041 | valid, 140s (2 calls) | invalid (time_mismatch), 246s (2 calls) | valid, 92s (2 calls) | invalid (duration), 239s (2 calls) |
+| case_042 | valid, 101s (2 calls) | valid, 81s (2 calls) | valid, 71s (2 calls) | valid, 118s (2 calls) |
+| case_044 | valid, 69s (2 calls) | valid, 251s (3 calls) | valid, 157s (2 calls) | valid, 236s (2 calls) |
+| case_046 | valid, 88s (2 calls) | valid, 74s (2 calls) | valid, 92s (2 calls) | valid, 111s (2 calls) |
+| case_048 | no answer (cut off), 1176s | invalid (duration), 179s (2 calls) | no answer (cut off), 1226s (2 calls) | valid, 1725s (3 calls) |
+| case_052 | valid, 107s (2 calls) | valid, 103s (2 calls) | valid, 105s (2 calls) | valid, 65s (2 calls) |
+| case_056 | invalid (duration), 78s (2 calls) | valid, 231s (2 calls) | valid, 161s (2 calls) | valid, 70s (2 calls) |
+
+The other 13 hard cases under S5, run 1 and run 2: case_040 87s and 196s, case_043 284s and 297s, case_045 71s and 104s, case_047 82s and 69s, case_049 66s and 103s, case_050 116s and 170s, case_051 158s and 108s, case_053 698s and 166s, case_054 73s and 65s, case_055 258s (3 calls) and 164s, case_057 136s and 110s, case_058 129s and 288s, case_059 78s and 79s, all valid.
+
+Findings:
+
+1. **A shorter table does not mean less thinking.** S5 cut input by about 30% but output tokens by only about 3%, and output is where the time goes (about 7s per 1k tokens). The median moved from 119s to 104s and 137s across the two runs, within run-to-run spread. The model's thinking is spent on building the days, not on reading the table.
+2. **The sorted layout cost accuracy once.** In S5 run 2 the first plan for case_041 was valid. The review read P12 to P11 as 11 minutes, the first number in the sorted row (P7), when it is 17, and revised the plan into an invalid one. This is the first time S4 broke a valid plan. Under S5b, the review broke no valid plan; its one invalid plan was already wrong before the review.
+3. **The remaining slips are visit lengths, which neither layout touches.** Three invalid plans gave a 60 minute visit only 30 minutes: case_048 and case_056 under S5, case_041 under S5b. In each, the review called the plan correct.
+4. **case_048 is still the runaway.** It was cut off at 128k output tokens in one run of each (1176s and 1226s), and the one S5b plan that did come back took 1725s. In the S5b cut off run the first call claimed infeasibility unproven and the S2 retry ran out. Only a cap on time or output tokens addresses this, which is a separate safeguard.
+
+Raw results: `results/schema_claude-sonnet-5-5_low_v5/` (Base), `results/schema_claude-sonnet-5-5_low_v6/` (Base + S1), `results/schema_proof_claude-sonnet-5-5_low_v6/` (Base + S1 + S2, files `_r0` for run 1 and `_r1` for run 2), `results/schema_proof_claude-sonnet-5-5_low_v7/` (Base + S1 + S2 + S3), `results/schema_proof_verify_claude-sonnet-5-5_low_v6/` (Base + S1 + S2 + S4), `results/schema_proof_verify_claude-sonnet-5-5_low_v8/` (S5, `_r0` and `_r1`), `results/schema_proof_verify_claude-sonnet-5-5_low_v9/` (S5b, the 7 cases only).
 
 ## Earlier optimisation cases
 
@@ -447,7 +518,8 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
 - Test S4 on more invalid plans, for example a second run, since its run had only 1 to fix.
-- A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard.
+- A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard. S5 showed the time is in the model's thinking, not in reading the instance, so this is now the main speed lever.
+- A check on visit lengths: the most common slip left (finding 3 of the S5 results), missed by the S4 review each time.
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_040` to `case_059`); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
