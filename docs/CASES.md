@@ -4,10 +4,10 @@ Every case in `input/`, drawn by `scripts/draw_cases.py` (run it again after cha
 
 ## How to read a picture
 
-- **Map.** The hotel (square) and the POIs (dots), placed so that distance on the page matches travel time as closely as a flat map allows. The travel times are not exact distances in a plane, so the map is approximate: across all cases, half of all pairs are within 0.3 min of their travel time and 90% within 1.8 min. The last column of the table below gives each case's median error. Use the travel matrix for exact times.
+- **Opening hours** (top). One row per POI, one column per day. A bar runs from the window's `open` to its `close`: the visit must start and end inside it. No bar means the POI is closed that day. Every case with one window shared by all POIs (family A, bridge, hard) is drawn on the same 08:00–19:00 scale, so their close times compare directly, and the panel title gives that window exactly. Family B and the impossible cases are drawn on the hours their windows need. There is a gridline every hour.
+- **Map** (bottom). The hotel (square) and the POIs (dots), placed so that distance on the page matches travel time as closely as a flat map allows. The travel times are not exact distances in a plane, so the map is approximate: across all cases, half of all pairs are within 0.3 min of their travel time and 90% within 1.8 min. The last column of the table below gives each case's median error. Use the travel matrix for exact times.
 - **Arrows** are the ordering rules, pointing from the POI that must be visited first.
 - **Scale bar** (bottom left of the map) is `max_leg_travel`: no single leg may be longer. Cases without a leg limit show 10 min instead.
-- **Opening hours.** One row per POI, one column per day, each day drawn from 00:00 to 24:00. A bar is the open window: the visit must start and end inside it. No bar means the POI is closed that day.
 - **Colour** is the visit length: blue for 60 min, orange for 30 min, the same in both panels.
 - The subtitle gives the days, POIs and constraints. `min_rest` is not drawn: it is one block of at least that many minutes between two visits, on every day with 2 or more visits.
 

@@ -3,12 +3,14 @@ docs/CASES.md, which shows them all with a summary table.
 
 Each picture has two panels:
 
-- Map: the hotel and the POIs, placed so that distance on the page matches
-  travel time as closely as a flat map allows (multidimensional scaling of the
-  travel matrix). Arrows are the ordering rules, and the scale bar is
+- Opening hours (top): one row per POI and one column per day. A bar runs from
+  the window's open to its close; no bar means closed that day. Cases with one
+  shared window are all drawn 08:00-19:00 so they compare directly; others are
+  drawn on the hours their windows need.
+- Map (bottom): the hotel and the POIs, placed so that distance on the page
+  matches travel time as closely as a flat map allows (multidimensional scaling
+  of the travel matrix). Arrows are the ordering rules, and the scale bar is
   max_leg_travel.
-- Opening hours: one row per POI and one column per day, each day drawn from
-  00:00 to 24:00. A bar is the open window; no bar means closed that day.
 
 Colour is the visit length, the same in both panels.
 
@@ -24,7 +26,7 @@ DOC = ROOT / "docs/CASES.md"
 
 WIDTH = 1080
 ROW = 11  # px per POI row
-TOP = 64  # panels start here, below the title and legend
+TOP = 80  # panels start here, below the title and legend
 
 STYLE = """
 svg { --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
@@ -151,18 +153,25 @@ def segment_boxes(ax, ay, bx, by):
            ax + (bx - ax) * s / steps + 2, ay + (by - ay) * s / steps + 2) for s in range(steps + 1)]
 
 
-def draw_map(d, x0, y0, size):
+def draw_map(d, x0, y0, w, h):
   nodes = d["travel"]["nodes"]
   M = d["travel"]["minutes"]
   n = len(nodes)
   D = [[(M[i][j] + M[j][i]) / 2 for j in range(n)] for i in range(n)]
   X, errs = embed(D)
+  # turn the map so its long side runs across the page
+  mx, my = sum(p[0] for p in X) / n, sum(p[1] for p in X) / n
+  sxx = sum((p[0] - mx) ** 2 for p in X)
+  syy = sum((p[1] - my) ** 2 for p in X)
+  sxy = sum((p[0] - mx) * (p[1] - my) for p in X)
+  a = -0.5 * math.atan2(2 * sxy, sxx - syy)
+  X = [[(p[0] - mx) * math.cos(a) - (p[1] - my) * math.sin(a),
+        (p[0] - mx) * math.sin(a) + (p[1] - my) * math.cos(a)] for p in X]
   xs, ys = [p[0] for p in X], [p[1] for p in X]
   pad, foot = 28, 26  # room for labels, and for the scale bar below
-  span = max(max(xs) - min(xs), max(ys) - min(ys)) or 1
-  k = (size - 2 * pad - foot) / span
+  k = min((w - 2 * pad) / ((max(xs) - min(xs)) or 1), (h - 2 * pad - foot) / ((max(ys) - min(ys)) or 1))
   cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-  px = lambda p: (x0 + size / 2 + (p[0] - cx) * k, y0 + (size - foot) / 2 + (p[1] - cy) * k)
+  px = lambda p: (x0 + w / 2 + (p[0] - cx) * k, y0 + (h - foot) / 2 + (p[1] - cy) * k)
   pts = [px(p) for p in X]
   pos = dict(zip(nodes, pts))
   dur = {p["id"]: p["duration"] for p in d["pois"]}
@@ -191,7 +200,7 @@ def draw_map(d, x0, y0, size):
     out.append(f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{anchor}" class="{cls}">{esc("Hotel" if node == nodes[0] else node)}</text>')
   leg = d["constraints"]["max_leg_travel"]
   minutes = leg or 10
-  sx, sy = x0 + 4, y0 + size - 8
+  sx, sy = x0 + 4, y0 + h - 8
   out.append(f'<line class="scale" x1="{sx}" y1="{sy}" x2="{sx + minutes * k:.1f}" y2="{sy}"/>')
   label = f"max leg {leg} min" if leg else "10 min"
   out.append(f'<text x="{sx}" y="{sy - 6}" class="small">{label}</text>')
@@ -200,30 +209,47 @@ def draw_map(d, x0, y0, size):
 
 # ------------------------------------------------------- the opening hours
 
+def axis(d):
+  """The hours a day column spans: every window plus an hour each side, and at
+  least 08:00-19:00, so the cases with one shared window share one scale."""
+  hs = [h for p in d["pois"] for h in p["hours"] if h]
+  lo = min(8 * 60, (min(h["open"] for h in hs) // 60 - 1) * 60)
+  hi = max(19 * 60, (-(-max(h["close"] for h in hs) // 60) + 1) * 60)
+  return max(lo, 0), min(hi, 1440)
+
+
 def draw_hours(d, x0, y0, width):
   days = d["meta"]["days"]
-  label_w, gap = 34, 8
+  lo, hi = axis(d)
+  label_w, gap = 34, 14
   day_w = (width - label_w - gap * (days - 1)) / days
+  x = lambda dx, t: dx + day_w * (t - lo) / (hi - lo)
+  every = next(s for s in (1, 2, 3, 4, 6) if day_w * 60 * s / (hi - lo) >= 26)  # hours between labels
   pois = d["pois"]
   bottom = y0 + 16 + len(pois) * ROW
-  out = [f'<text x="{x0}" y="{y0 - 8}" class="lab">Opening hours (each day 00:00–24:00)</text>']
+  win = window(d)
+  title = "Opening hours" + (f" · every window {win}" if "–" in win else "") + \
+      f" · each day drawn {hhmm(lo)}–{hhmm(hi)}, a gridline every hour"
+  out = [f'<text x="{x0}" y="{y0 - 8}" class="lab">{esc(title)}</text>']
   for day in range(days):
     dx = x0 + label_w + day * (day_w + gap)
     out.append(f'<text x="{dx + day_w / 2:.1f}" y="{y0 + 8}" text-anchor="middle" class="lab">Day {day + 1}</text>')
-    for hour in (0, 6, 12, 18, 24):
-      gx = dx + day_w * hour / 24
-      cls = "base" if hour in (0, 24) else "grid"
+    for t in range(lo, hi + 1, 60):
+      gx = x(dx, t)
+      cls = "base" if t in (lo, hi) else "grid"
       out.append(f'<line class="{cls}" x1="{gx:.1f}" y1="{y0 + 13}" x2="{gx:.1f}" y2="{bottom}"/>')
-      if hour in (6, 12, 18):
-        out.append(f'<text x="{gx:.1f}" y="{bottom + 11}" text-anchor="middle" class="small">{hour:02d}</text>')
+      if lo < t < hi and (t // 60) % every == 0:
+        out.append(f'<text x="{gx:.1f}" y="{bottom + 11}" text-anchor="middle" class="small">{t // 60:02d}:00</text>')
   for i, p in enumerate(pois):
     y = y0 + 16 + i * ROW
     out.append(f'<text x="{x0 + label_w - 6}" y="{y + 8}" text-anchor="end" class="row">{esc(p["id"])}</text>')
     for day, h in enumerate(p["hours"]):
       if h:
         dx = x0 + label_w + day * (day_w + gap)
-        a, b = dx + day_w * h["open"] / 1440, dx + day_w * h["close"] / 1440
-        out.append(f'<rect class="d{p["duration"]}" x="{a:.1f}" y="{y + 2}" width="{max(b - a, 1):.1f}" height="7" rx="2"/>')
+        a, b = x(dx, h["open"]), x(dx, h["close"])
+        out.append(f'<rect class="d{p["duration"]}" x="{a:.1f}" y="{y + 2}" width="{max(b - a, 1):.1f}" height="7" rx="2">'
+                   f'<title>{esc(p["id"])}, day {day + 1}: open {hhmm(h["open"])}–{hhmm(h["close"])}, '
+                   f'{p["duration"]}-min visit</title></rect>')
   return out, bottom + 14
 
 
@@ -240,10 +266,10 @@ def summary(d):
 
 
 def draw(name, d):
-  map_size = max(320, min(480, 16 + len(d["pois"]) * ROW + 26))
-  hours, hours_bottom = draw_hours(d, 520, TOP, WIDTH - 520 - 16)
-  mapped, errs = draw_map(d, 16, TOP, map_size)
-  height = max(hours_bottom, TOP + map_size) + 12
+  hours, hours_bottom = draw_hours(d, 16, TOP, WIDTH - 32)
+  map_h = 400 if len(d["pois"]) > 24 else 300
+  mapped, errs = draw_map(d, 16, hours_bottom + 32, WIDTH - 32, map_h)
+  height = hours_bottom + 32 + map_h + 12
   durs = sorted({p["duration"] for p in d["pois"]}, reverse=True)
   legend, lx = [], WIDTH - 16
   items = [("rule", "ordering rule (first → later)")] if d["constraints"]["ordering"] else []
@@ -321,14 +347,17 @@ def main():
     "",
     "## How to read a picture",
     "",
-    "- **Map.** The hotel (square) and the POIs (dots), placed so that distance on the page matches travel time as "
-    "closely as a flat map allows. The travel times are not exact distances in a plane, so the map is approximate: "
+    "- **Opening hours** (top). One row per POI, one column per day. A bar runs from the window's `open` to its "
+    "`close`: the visit must start and end inside it. No bar means the POI is closed that day. Every case with one "
+    "window shared by all POIs (family A, bridge, hard) is drawn on the same 08:00–19:00 scale, so their close times "
+    "compare directly, and the panel title gives that window exactly. Family B and the impossible cases are drawn on "
+    "the hours their windows need. There is a gridline every hour.",
+    "- **Map** (bottom). The hotel (square) and the POIs (dots), placed so that distance on the page matches travel "
+    "time as closely as a flat map allows. The travel times are not exact distances in a plane, so the map is approximate: "
     f"across all cases, half of all pairs are within {med:.1f} min of their travel time and 90% within {p90:.1f} min. "
     "The last column of the table below gives each case's median error. Use the travel matrix for exact times.",
     "- **Arrows** are the ordering rules, pointing from the POI that must be visited first.",
     "- **Scale bar** (bottom left of the map) is `max_leg_travel`: no single leg may be longer. Cases without a leg limit show 10 min instead.",
-    "- **Opening hours.** One row per POI, one column per day, each day drawn from 00:00 to 24:00. "
-    "A bar is the open window: the visit must start and end inside it. No bar means the POI is closed that day.",
     "- **Colour** is the visit length: blue for 60 min, orange for 30 min, the same in both panels.",
     "- The subtitle gives the days, POIs and constraints. `min_rest` is not drawn: it is one block of at least that many minutes between two visits, on every day with 2 or more visits.",
     "",
