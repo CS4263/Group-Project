@@ -62,7 +62,7 @@ Safeguard semantics:
 - **Checker feedback** sends the checker's violation messages back to the LLM. The checker never suggests a fix.
 - **Self consistency** needs at least 3 of 5 samples to agree on the per-day visiting order of every day. From the agreeing group, it returns the first sample the checker accepts if the checker is on, otherwise the first sample. Without a majority it abstains.
 - **Improvement round** sends a valid itinerary back with its own travel total, travel per day and five longest legs, all worked out from that itinerary, and asks for a different valid one with less travel. The shorter one is kept only if the checker accepts it, and the optimum from the answer key is never shown. Improvement attempts are tagged `+improve_v2`. The first wording (`improve_v1`) let the model return the same itinerary, and it always did.
-- **Proof retry** (`schema_proof`, needs `--prompt v6`, `v7` or `v8`) reads only the LLM's own `proof_kind` and `proven` fields. When the LLM claims infeasibility without marking it proven, one more call shows it its reason and asks for a complete itinerary; whatever that call returns is the answer. The checker plays no part.
+- **Proof retry** (`schema_proof`, needs `--prompt v6`, `v7`, `v8` or `v9`) reads only the LLM's own `proof_kind` and `proven` fields. When the LLM claims infeasibility without marking it proven, one more call shows it its reason and asks for a complete itinerary; whatever that call returns is the answer. The checker plays no part.
 - **Self verification** sends the LLM its own itinerary and asks it to recompute every time and check every rule, returning a verdict and a revised itinerary, which replaces the original. In `schema_proof_verify` it runs once, only on plans, after the proof retry.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
@@ -85,6 +85,7 @@ Safeguard semantics:
 | `--prompt v6` | `v5` with a proof rule for infeasibility: a claim names one of six proof kinds in `proof_kind` and sets `proven`, and an estimate or a failed search does not count |
 | `--prompt v7` | `v6` plus an audit rule: before answering with a plan, the model checks coverage, every leg including hotel legs, recomputed times and rest, and fixes what fails |
 | `--prompt v8` | `v6` with each travel row cut to the legs within `max_leg_travel`, nearest first; unlisted legs may not be used. Without a leg limit it is the same as `v6` |
+| `--prompt v9` | `v8` with the allowed legs in the fixed `v6` order instead of nearest first. Without a leg limit it is the same as `v6` |
 | `--code-times` | The LLM writes only each day's order, hotel departure and rest length. `timing.py` adds up the times, which follow by addition because waiting and lingering are not allowed; the checker then judges the result |
 
 The text of an existing prompt version never changes. A change means a new version, so every result stays tied to the prompt that produced it. Each attempt records its `prompt_version`.

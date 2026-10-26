@@ -21,6 +21,8 @@ Prompt versions:
 - v8: v6 with the travel rows cut to the legs allowed by max_leg_travel,
   nearest first. Nothing else changes; without max_leg_travel the rows are as
   in v6.
+- v9: v8 with the allowed legs listed in the fixed v6 order instead of
+  nearest first. Without max_leg_travel the rows are as in v6.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -31,7 +33,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -199,6 +201,15 @@ def render(instance: dict, version: str) -> str:
             legs = sorted((matrix[i][j], j) for j in range(len(nodes)) if j != i and matrix[i][j] <= limit)
             lines.append(f"{a}: " + (", ".join(f"{nodes[j]} {t}" for t, j in legs) or "none"))
         return "\n".join(lines)
+    if version == "v9" and limit is not None:
+        # Only restates rule 8: legs over the limit are left out, the rest kept in the v6 order.
+        lines += ["", f"Travel minutes, allowed legs only, one row per origin, in the same order as the nodes "
+                      f"(origin: destination minutes, ...). A leg that is not listed takes longer than "
+                      f"max_leg_travel ({limit}) and may not be used:"]
+        for i, a in enumerate(nodes):
+            legs = [f"{b} {matrix[i][j]}" for j, b in enumerate(nodes) if j != i and matrix[i][j] <= limit]
+            lines.append(f"{a}: " + (", ".join(legs) or "none"))
+        return "\n".join(lines)
     lines += ["", "Travel minutes, one row per origin (origin: destination minutes, ...):"]
     for i, a in enumerate(nodes):
         lines.append(f"{a}: " + ", ".join(f"{b} {matrix[i][j]}" for j, b in enumerate(nodes) if j != i))
@@ -207,23 +218,23 @@ def render(instance: dict, version: str) -> str:
 
 def system_prompt(version: str, code_times: bool) -> str:
     rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
-    if version in ("v6", "v7", "v8"):
+    if version in ("v6", "v7", "v8", "v9"):
         rules = RULES.replace(INFEASIBLE_RULE, PROOF_RULE)
-    if version in ("v5", "v6", "v7", "v8"):
+    if version in ("v5", "v6", "v7", "v8", "v9"):
         rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
     if version == "v7":
         rules += "\n" + AUDIT_RULE
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
-    if version in ("v6", "v7", "v8"):
+    if version in ("v6", "v7", "v8", "v9"):
         output_format = output_format.replace(CONFLICT_FIELD, PROOF_FIELDS)
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
-    if version in ("v6", "v7", "v8"):
+    if version in ("v6", "v7", "v8", "v9"):
         answer = {**answer, "proof_kind": None, "proven": None}
-    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8") else EXAMPLE_REASONING
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9") else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
              + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":
