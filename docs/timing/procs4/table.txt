@@ -1,0 +1,48 @@
+clustered
+  case 1 a    61.6  b    62.3  c    64.9  d    75.6
+  case 2 a    86.2  b   543.9  c    86.6  d    87.9
+  case 3 a   114.0  b   113.6  c   114.0  d   115.2
+  case 4 a   140.3  b   142.7  c   145.3  d   160.8
+  case 5 a   170.1  b   176.3  c   182.8  d   174.5
+  case 6 a   231.8  b   242.9  c   224.6  d   227.1
+  case 7 a   311.6  b   302.1  c   306.7  d   302.3
+  a rises
+  b NOT RISING
+  c rises
+  d rises
+corner
+  case 1 a    65.1  b    63.8  c    63.7  d    66.3
+  case 2 a    87.0  b    86.8  c    87.3  d    85.8
+  case 3 a   112.2  b   113.7  c   113.9  d   114.7
+  case 4 a   135.8  b   137.8  c   139.1  d   140.1
+  case 5 a   184.0  b   185.3  c   181.7  d   185.7
+  case 6 a   224.2  b   224.3  c   224.7  d   226.0
+  case 7 a   290.0  b   291.3  c   284.4  d   289.3
+  a rises
+  b rises
+  c rises
+  d rises
+oneway
+  case 1 a    60.1  b    62.5  c    60.7  d    64.1
+  case 2 a    86.5  b    85.4  c    83.5  d    98.1
+  case 3 a   114.7  b   118.6  c   118.3  d   131.2
+  case 4 a   165.1  b   176.9  c   151.8  d   163.2
+  case 5 a   176.3  b   177.2  c   179.8  d   178.1
+  case 6 a   213.1  b   223.9  c   229.5  d   236.8
+  case 7 a   293.4  b   295.0  c   293.1  d   697.3
+  a rises
+  b rises
+  c rises
+  d rises
+uniform
+  case 1 a    65.4  b    66.6  c    63.7  d    65.4
+  case 2 a    85.1  b   159.2  c    92.0  d    90.9
+  case 3 a   123.0  b   117.8  c   124.4  d   139.4
+  case 4 a   146.6  b   156.9  c   250.8  d   158.1
+  case 5 a   171.1  b   647.9  c   170.1  d   178.6
+  case 6 a   250.1  b   248.3  c   225.9  d   254.9
+  case 7 a   297.2  b   300.1  c   296.0  d   309.1
+  a rises
+  b NOT RISING
+  c NOT RISING
+  d rises

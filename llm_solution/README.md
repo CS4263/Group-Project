@@ -55,7 +55,7 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `schema_proof` | yes | off | no | 1, plus one more call after an unproven infeasibility claim |
 | `schema_proof_verify` | yes | off | 1 round, plans only | 1, plus the `schema_proof` retry |
 
-The checker exists to score results. The constraint satisfaction results in `docs/STATUS.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
+The checker exists to score results. The constraint satisfaction results in `docs/STATUS_v0.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
 
 Safeguard semantics:
 

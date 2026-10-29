@@ -1,4 +1,6 @@
-# Status
+# Status (v0)
+
+This file covers the earlier case set, now in `archive/cases_v0/` (case numbers below refer to it). The current set is in `docs/STATUS_v1.md`.
 
 ## LLM solution
 
@@ -38,7 +40,7 @@ The research question changed from minimising travel to finding any valid plan, 
 | Visits | 30 and 60 minutes mixed, 1,620 to 1,890 minutes in total | All 30 or all 60 minutes, 1,200 or 2,400 minutes in total |
 | Spare time | Visits fill about 70% of the open hours | Much looser |
 
-Every case is drawn in `docs/CASES.md`: a map of the POIs and each POI's opening hours per day.
+Every case is drawn in `archive/cases_v0/docs/CASES.md`: a map of the POIs and each POI's opening hours per day.
 
 A plan counts as correct when the checker finds every rule met. Scoring has no gap, since the answer keys hold no plan or travel figure.
 
@@ -204,7 +206,7 @@ Raw results: `results/schema_claude-sonnet-5-5_low_v5/`.
 
 ### Impossible cases (impossible_001 to impossible_016)
 
-The 16 unsolvable cases from the earlier practice set, converted to the constraint satisfaction format (see `docs/IMPOSSIBLE.md`). They are smaller than the main cases (1 to 3 days, 10 to 24 POIs). Same setup as above.
+The 16 unsolvable cases from the earlier practice set, converted to the constraint satisfaction format (see `archive/cases_v0/docs/IMPOSSIBLE.md`). They are smaller than the main cases (1 to 3 days, 10 to 24 POIs). Same setup as above.
 
 | Correct infeasible | False plan | Wall time | Output tokens | Cost |
 |---|---|---|---|---|
