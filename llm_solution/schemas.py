@@ -135,6 +135,17 @@ def proof_schema(itinerary_schema: dict) -> dict:
     }
 
 
+def duration_schema(itinerary_schema: dict) -> dict:
+    """The itinerary schema with a duration field in every stop, for prompt v10."""
+    stop = {**STOP_SCHEMA,
+            "properties": {"poi": {"type": "string"}, "start": {"type": "integer"},
+                           "duration": {"type": "integer"}, "end": {"type": "integer"}},
+            "required": ["poi", "start", "duration", "end"]}
+    day = {**DAY_SCHEMA, "properties": {**DAY_SCHEMA["properties"], "stops": {"type": "array", "items": stop}}}
+    days = {"type": ["array", "null"], "items": day}
+    return {**itinerary_schema, "properties": {**itinerary_schema["properties"], "days": days}}
+
+
 def verify_schema(itinerary_schema: dict) -> dict:
     return {
         "type": "object",

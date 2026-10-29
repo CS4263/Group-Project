@@ -342,7 +342,61 @@ A travel row as the model sees it, on case_041:
 
 S5b was added after the S5 review misread a leg in the sorted layout (finding 2 of the S5 and S5b results). A first version of S5b kept every destination and printed a dash for a leg over the limit, but it was only about 5% shorter than `v6` (17.4k characters against 18.3k on case_048, S5 is 10.7k), since most travel times are 1 or 2 digits. It was replaced by the fixed order version before any run.
 
+### S6 Visit length in the answer
+
+The first safeguard aimed at the easy cases (see [Why the kept stack is weaker on the easy cases](#why-the-kept-stack-is-weaker-on-the-easy-cases)), built on the kept stack, Base + S1 + S2 + S4.
+
+- **Problem it targets.** Wrong visit lengths, the most common slip left: 3 of 26 first plans on family A under the kept stack gave a POI 30 minutes instead of 60, or the other way round, and the S4 review missed 3 of 4 such slips on the final run.
+- **Trigger.** Every plan and every review.
+- **What it does.** Prompt `v10` adds a `duration` field to every stop, placed between `start` and `end`, so the model writes the visit length just before it works out the end time. The output format says: "duration: that POI's duration copied from the POI list; end = start + duration". The schema requires the field in plans and in the review's revised itinerary, and the worked example's answer carries it. No code fills in or corrects any value.
+- **What it reads.** The instance and the model's own output only.
+- **Code.** `DURATION_STOPS_FIELD` and `with_durations` in `llm_solution/prompts.py`, `duration_schema` in `llm_solution/schemas.py`. Run with `--config schema_proof_verify --prompt v10`.
+- **Status.** Not concluded. The run on `case_001` to `case_039` was stopped after 23 cases, because the research moves to a different set of test cases.
+
+Partial run, 1 run, against the kept stack's final run on the same cases:
+
+| | Kept stack (S4) | + S6 |
+|---|---|---|
+| Family A, `case_001` to `case_015`: valid | 14 of 15 | 15 of 15 |
+| Family A: median wall time | 49s | 52s |
+| Family B, `case_016` to `case_023`: valid | 8 of 8 | 6 of 8 |
+| Family B: median wall time | 173s | 216s |
+| First plans with a wrong visit length | 0 | 0 |
+| Cost of these 23 cases | $5.20 | $6.71 |
+
+1. **No wrong visit lengths in 23 first plans, but no proof of a gain yet.** The 3 family A cases that had one under the kept stack (`case_032`, `case_036`, `case_037`) were not reached. The one family A gain, `case_008`, was a review error under the kept stack, not a visit length.
+2. **Two new failures on family B, neither a visit length.** Family B had been 13 of 13 in every earlier run. `case_020`: the first call wrote 80k output tokens and claimed infeasibility with no proof kind, and the S2 retry was cut off at 128k tokens, 1606s in all. `case_022`: the first plan arrived at P8 at 791, before it opens at 805; the review named exactly this issue but returned the same times. Whether the extra field causes these, or they are noise, one partial run cannot tell.
+
+Raw results: `results/schema_proof_verify_claude-sonnet-5-5_low_v10/` (23 cases).
+
+## Safeguards compared with the literature
+
+Where S1 to S5 sit against published work on LLM planning and self-correction. The references are from general knowledge of the field, not a systematic search.
+
+**The strongest published methods use a checker or solver in the loop, which rule 2 forbids.** On travel planning benchmarks (TravelPlanner, Xie et al. 2024; Natural Plan, Zheng et al. 2024) the large gains come from systems where a program checks or builds the plan: LLM-Modulo (Kambhampati et al. 2024) feeds an external checker's critiques back to the LLM, and Hao et al. (2024) have the LLM translate the problem into constraints for an SMT solver. Both are ruled out here because the research asks what the LLM can do on its own. The `schema_retry` config (checker feedback) is the LLM-Modulo idea and is kept only as a reference point, never as a safeguard.
+
+**Self-correction without external feedback is known to be weak.** Huang et al. (2023), "Large Language Models Cannot Self-Correct Reasoning Yet", and Stechly, Valmeekam and Kambhampati (2024) on planning tasks found that an LLM reviewing its own answer often misses errors and sometimes changes a correct answer into a wrong one. S4 shows both: on the final run it missed 3 of 4 wrong visit lengths, and it turned a valid plan into an invalid one twice across all runs (case_041 under S5, case_008 on the final run).
+
+| Safeguard | Closest technique in the literature | Where ours sits |
+|---|---|---|
+| S1 Proof rule | Structured output; requiring a justification before abstaining | Specific to this problem; no direct published comparison known |
+| S2 Unproven claim retry | A retry triggered by the model's own stated uncertainty | Simple version |
+| S3 Pre-answer audit | A checklist in the prompt | Tried, no gain, in line with the weak results for intrinsic self-checks |
+| S4 Self verification | Self-Refine (Madaan et al. 2023), intrinsic self-correction | Basic form: one review of the whole answer, with the known weaknesses |
+| S5 Allowed legs only | Input simplification and pruning | Cut input, not thinking, so no speed gain |
+| `samples=5` (built, not used as a safeguard) | Self-consistency (Wang et al. 2022) | Majority vote on routes, which works poorly when every valid plan differs |
+
+Stronger techniques that fit the rules, since each reads only the instance and the LLM's own output:
+
+1. **Factored verification** (Chain-of-Verification, Dhuliawala et al. 2023). Replace one review of the whole plan with small, separate questions, ideally answered without the whole plan in view, for example "P27's visit runs 573 to 633: what is its duration in the instance, and does it match?" Narrow independent questions are what make it work better than a whole-answer review, and the S4 failures (a missed duration, a misread leg) come from rereading and trusting the whole plan.
+2. **Writing out the arithmetic** (in the spirit of scratchpads and chain of thought). Make each value the model relies on an explicit field, such as each stop's `duration`, so `end = start + duration` is visible in its own answer. This is S6.
+3. **Best of N with the LLM as judge** (generative verifiers, Zhang et al. 2024; universal self-consistency, Chen et al. 2023). Several plans, then the LLM picks one by factored checks. It costs N times as much, so it only pays where first plans often fail.
+4. **Compute where it is needed** (Snell et al. 2024, scaling test-time compute). Decide from the instance alone how much checking a case gets, for example no review on a case with no leg limit and no rest.
+5. **Decomposition** (least-to-most, plan-and-solve). Assign POIs to days first, then schedule each day in its own call. Shorter calls with fewer slips, but more calls; it targets speed on the hard cases more than accuracy on the easy ones.
+
 ## Safeguard results
+
+**Case numbers.** Every safeguard run in this and the following sections was made before commit `36f7ace` moved the hard cases up by 10, so they are numbered `case_040` to `case_059` here: old `case_040` is now `case_050`, and so on up to old `case_059`, now `case_069`. The cases themselves did not change. The bridge cases now at `case_040` to `case_049` have not been run with the LLM solution. `case_001` to `case_039` and the impossible cases are unchanged.
 
 Every step: `claude-sonnet-5-5` at low effort, API, calls one at a time, checker used only to score.
 
@@ -568,6 +622,23 @@ Findings:
 
 Raw results: `results/final_schema_proof_verify_claude-sonnet-5-5_low_v6/` (`cases/` and `impossible/`).
 
+### Why the kept stack is weaker on the easy cases
+
+Each call's own time and tokens, against the base solution on the same cases:
+
+| | Family A | Family B |
+|---|---|---|
+| Valid, base, then kept stack | 25, then 23 | 13, then 13 |
+| Median wall time, base, then kept stack | 33s, then 48s | 125s, then 138s |
+| Kept stack, plan call alone | 35s, 5.0k output tokens | 123s, 16.4k output tokens |
+| Kept stack, review call | 12.5s, 2.2k output tokens | 13.5s, 2.3k output tokens |
+
+1. **The review is all of the extra time and does nothing for accuracy here.** The plan call takes the same time and tokens as the base solution; the added 13s per case, and most of the added cost, is the S4 review. On family A the review fixed 1 plan (case_037), broke 1 (case_008) and missed 3, a net of zero.
+2. **The failures left are visit lengths.** 3 of 26 first plans on family A gave a POI the wrong duration, 30 for 60 or the other way round; the base run had none in its 26. Family A is the only easy family that mixes 30 and 60 minute visits (family B uses one duration per case, so it cannot make this slip), and the worked example has only 60 minute visits. S1's text says nothing about durations, and 3 against 0 from one run each is within noise (about a 12% chance), so S1 is not shown to cause it; it is the most common slip left.
+3. **25 against 23 is mostly noise.** case_008 failed because of the review, not the plan. Family B's accuracy did not change; it only paid the review's 13s.
+
+These point to three safeguards: a visit length in the answer (S6), a factored review that checks durations and keeps the day and POI counts (S7), and a review only on tight cases (S8). See [Safeguards compared with the literature](#safeguards-compared-with-the-literature).
+
 ## Earlier optimisation cases
 
 Everything below covers the earlier cases (1 to 3 days, 10 to 24 POIs, minimising travel), which have since been replaced. Case numbers in this section refer to that earlier set, not to the current files: for example, case_052 here is a 3-day case, not today's case_052.
@@ -656,7 +727,8 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
 - Make the review safer: for example, keep the original plan when the revision changes the number of days or POIs, read from the LLM's own output only (case_008).
 - A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard. S5 showed the time is in the model's thinking, not in reading the instance, so this is now the main speed lever.
-- A check on visit lengths: the most common slip left (finding 3 of the S5 results and of the final run), missed by the S4 review in 3 of 4 cases on the final run.
+- A check on visit lengths: the most common slip left (finding 3 of the S5 results and of the final run), missed by the S4 review in 3 of 4 cases on the final run. S6 (a `duration` field per stop) is built but its run was stopped after 23 cases; rerun it on the new test cases.
+- On the new test cases, the other easy case safeguards from [Why the kept stack is weaker on the easy cases](#why-the-kept-stack-is-weaker-on-the-easy-cases): a factored review (S7) and a review only on tight cases (S8).
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_050` to `case_069`, with the bridge cases `case_040` to `case_049` leading up to them); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 

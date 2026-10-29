@@ -23,6 +23,8 @@ Prompt versions:
   in v6.
 - v9: v8 with the allowed legs listed in the fixed v6 order instead of
   nearest first. Without max_leg_travel the rows are as in v6.
+- v10: v6 with a duration field in every stop: the model copies the POI's
+  duration next to start and end, and end must equal start + duration.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -33,7 +35,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -163,6 +165,20 @@ Suggested approach:
 5. Keep every leg within max_leg_travel and prefer short legs to reduce total travel."""
 
 
+STOPS_FIELD = '      "stops": [{"poi": "P2", "start": int, "end": int}, ...],\n'
+DURATION_STOPS_FIELD = (
+    '      "stops": [{"poi": "P2", "start": int, "duration": int, "end": int}, ...],\n'
+    "                                  duration: that POI's duration copied from the POI list; end = start + duration\n")
+
+
+def with_durations(answer: dict, instance: dict) -> dict:
+    """The worked example's answer with each stop's duration, for v10."""
+    durations = {p["id"]: p["duration"] for p in instance["pois"]}
+    days = [{**day, "stops": [{"poi": s["poi"], "start": s["start"], "duration": durations[s["poi"]], "end": s["end"]}
+                              for s in day["stops"]]} for day in answer["days"]]
+    return {**answer, "days": days}
+
+
 CONFLICT_FIELD = '  "conflict_pois": null, or the POI ids that make it impossible\n}'
 PROOF_FIELDS = (
     '  "conflict_pois": null, or the POI ids that make it impossible,\n'
@@ -218,23 +234,27 @@ def render(instance: dict, version: str) -> str:
 
 def system_prompt(version: str, code_times: bool) -> str:
     rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
-    if version in ("v6", "v7", "v8", "v9"):
+    if version in ("v6", "v7", "v8", "v9", "v10"):
         rules = RULES.replace(INFEASIBLE_RULE, PROOF_RULE)
-    if version in ("v5", "v6", "v7", "v8", "v9"):
+    if version in ("v5", "v6", "v7", "v8", "v9", "v10"):
         rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
     if version == "v7":
         rules += "\n" + AUDIT_RULE
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
-    if version in ("v6", "v7", "v8", "v9"):
+    if version in ("v6", "v7", "v8", "v9", "v10"):
         output_format = output_format.replace(CONFLICT_FIELD, PROOF_FIELDS)
+    if version == "v10":
+        output_format = output_format.replace(STOPS_FIELD, DURATION_STOPS_FIELD)
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
-    if version in ("v6", "v7", "v8", "v9"):
+    if version in ("v6", "v7", "v8", "v9", "v10"):
         answer = {**answer, "proof_kind": None, "proven": None}
-    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9") else EXAMPLE_REASONING
+    if version == "v10":
+        answer = with_durations(answer, EXAMPLE_INSTANCE)
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9", "v10") else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
              + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":

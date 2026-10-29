@@ -188,7 +188,7 @@ def test_improve_attempt_is_tagged_with_its_prompt_version():
 def test_cases_are_listed_by_prefix():
     from llm_solution.evaluate import parse_cases
     assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
-    assert len(parse_cases(None)) == 59
+    assert len(parse_cases(None)) == 69
     assert len(parse_cases(None, "impossible")) == 16
 
 
@@ -317,3 +317,18 @@ def test_v9_without_a_leg_limit_matches_v6():
     instance = copy.deepcopy(INSTANCE)
     instance["constraints"]["max_leg_travel"] = None
     assert prompts.render(instance, "v9") == prompts.render(instance, "v6")
+
+
+def test_v10_adds_a_duration_to_every_stop():
+    v6, v10 = prompts.system_prompt("v6", False), prompts.system_prompt("v10", False)
+    assert prompts.DURATION_STOPS_FIELD in v10 and prompts.DURATION_STOPS_FIELD not in v6
+    assert '"start": 540, "duration": 60, "end": 600' in v10
+    assert prompts.render(INSTANCE, "v10") == prompts.render(INSTANCE, "v6")
+
+
+def test_v10_schema_requires_the_duration_in_plans_and_reviews():
+    from llm_solution.schemas import ITINERARY_SCHEMA, duration_schema, verify_schema
+    stop = duration_schema(ITINERARY_SCHEMA)["properties"]["days"]["items"]["properties"]["stops"]["items"]
+    assert stop["required"] == ["poi", "start", "duration", "end"] and stop["additionalProperties"] is False
+    revised = verify_schema(duration_schema(ITINERARY_SCHEMA))["properties"]["revised"]
+    assert "duration" in revised["properties"]["days"]["items"]["properties"]["stops"]["items"]["required"]
