@@ -1,0 +1,11 @@
+case 1  10x8   map m1   a    74.0   b    73.0   c    77.4   d    89.4
+case 2  10x9   map m1   a   102.6   b   621.6   c   100.3   d   100.5
+case 3  10x10  map m1   a   136.6   b   133.5   c   141.8   d   139.1
+case 4  10x11  map m1   a   184.9   b   166.6   c   179.9   d   199.0
+case 5  10x12  map m1   a   222.5   b   207.4   c   221.8   d   211.4
+case 6  10x13  map m1   a   261.3   b   260.6   c   257.1   d   258.7
+case 7  11x10  map m1   a   369.6   b   344.2   c   362.1   d   366.8
+a rises
+b NOT RISING
+c rises
+d rises

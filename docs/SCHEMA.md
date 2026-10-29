@@ -2,10 +2,9 @@
 
 This file describes the format of the files in `input/` and `output/`.
 
-- `input/case_NNN.json` are the test cases given to a solver.
-- `input/impossible_NNN.json` are 16 unsolvable cases in the same format. See [IMPOSSIBLE.md](IMPOSSIBLE.md).
-- `output/case_NNN.json` and `output/impossible_NNN.json` are the answer keys for the input file with the same name. Never show them to the LLM.
-- [CASES.md](CASES.md) draws every input file: a map of the POIs and each POI's opening hours per day.
+- `input/case_NNN.json` (`case_001`–`case_112`) are the 112 test cases given to a solver; see [STATUS_v1.md](STATUS_v1.md) for what each number is.
+- `output/<same name>.json` is the answer key for the input file with the same name. Never show them to the LLM.
+- The earlier set (`case_001`–`case_069`, `impossible_NNN`) is in `archive/cases_v0/`, drawn in [its CASES.md](../archive/cases_v0/docs/CASES.md). Its case numbers are not the current ones. Sections 3 and 4 describe that set.
 
 Each case is a constraint satisfaction problem (CSP): a solver must find **any** plan that meets every rule. Travel is not optimised or scored.
 
@@ -14,7 +13,7 @@ Each case is a constraint satisfaction problem (CSP): a solver must find **any**
 - **Times** are integer **minutes since midnight** (`540` = 09:00). Every time falls within one day, from `0` (00:00) to `1440` (24:00).
 - **Days** are given by list position: index `0` is Day 1. Times are never pushed past 1440 to mean a later day.
 - **Travel times and durations** are integer minutes.
-- The `id` field inside each `case_NNN` file still holds the original generator name, for example `d5_n40_01_b` or `T4_d5_n40_b04_dur30_c`. In the bridge cases `case_040`–`case_049` it is the hard case's name plus `_s<spare minutes>` (see [Current cases](#3-current-cases)). The case number comes from the file name.
+- The `id` field inside each `case_NNN` file still holds the original generator name, for example `lad3_uniform_10x12_m1_b` (current set), or `d5_n40_01_b` and `T4_d5_n40_b04_dur30_c` (v0). In the v0 bridge cases `case_040`–`case_049` it is the hard case's name plus `_s<spare minutes>` (see [Earlier cases](#3-earlier-cases-v0-archived)). The case number comes from the file name.
 
 ---
 
@@ -125,7 +124,7 @@ Removed from the earlier (optimisation) format: `planted_plan`, `best_travel` an
 
 ---
 
-## 3. Current cases
+## 3. Earlier cases (v0, archived)
 
 All 69 cases have 5 days and 40 POIs and are solvable. `case_001`–`case_039` pass a CP-SAT gate: with 1 worker, CP-SAT finds a valid plan within 300 s on each of 5 random seeds, and the median of the 5 times is at least 30 s.
 
@@ -166,4 +165,4 @@ Each change only allows more plans, so the hard case's planted plan still proves
 | `order_cycle` | 012 | 1 |
 | `day_capacity` | 013–016 | 4 |
 
-A correct answer for one of these is to report that no valid plan exists. Details and a proof for each case are in [IMPOSSIBLE.md](IMPOSSIBLE.md).
+A correct answer for one of these is to report that no valid plan exists. Details and a proof for each case are in [IMPOSSIBLE.md](../archive/cases_v0/docs/IMPOSSIBLE.md).
