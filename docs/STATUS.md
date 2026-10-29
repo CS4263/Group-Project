@@ -342,6 +342,33 @@ A travel row as the model sees it, on case_041:
 
 S5b was added after the S5 review misread a leg in the sorted layout (finding 2 of the S5 and S5b results). A first version of S5b kept every destination and printed a dash for a leg over the limit, but it was only about 5% shorter than `v6` (17.4k characters against 18.3k on case_048, S5 is 10.7k), since most travel times are 1 or 2 digits. It was replaced by the fixed order version before any run.
 
+### S6 Visit length in the answer
+
+The first safeguard aimed at the easy cases (see [Why the kept stack is weaker on the easy cases](#why-the-kept-stack-is-weaker-on-the-easy-cases)), built on the kept stack, Base + S1 + S2 + S4.
+
+- **Problem it targets.** Wrong visit lengths, the most common slip left: 3 of 26 first plans on family A under the kept stack gave a POI 30 minutes instead of 60, or the other way round, and the S4 review missed 3 of 4 such slips on the final run.
+- **Trigger.** Every plan and every review.
+- **What it does.** Prompt `v10` adds a `duration` field to every stop, placed between `start` and `end`, so the model writes the visit length just before it works out the end time. The output format says: "duration: that POI's duration copied from the POI list; end = start + duration". The schema requires the field in plans and in the review's revised itinerary, and the worked example's answer carries it. No code fills in or corrects any value.
+- **What it reads.** The instance and the model's own output only.
+- **Code.** `DURATION_STOPS_FIELD` and `with_durations` in `llm_solution/prompts.py`, `duration_schema` in `llm_solution/schemas.py`. Run with `--config schema_proof_verify --prompt v10`.
+- **Status.** Not concluded. The run on `case_001` to `case_039` was stopped after 23 cases, because the research moves to a different set of test cases.
+
+Partial run, 1 run, against the kept stack's final run on the same cases:
+
+| | Kept stack (S4) | + S6 |
+|---|---|---|
+| Family A, `case_001` to `case_015`: valid | 14 of 15 | 15 of 15 |
+| Family A: median wall time | 49s | 52s |
+| Family B, `case_016` to `case_023`: valid | 8 of 8 | 6 of 8 |
+| Family B: median wall time | 173s | 216s |
+| First plans with a wrong visit length | 0 | 0 |
+| Cost of these 23 cases | $5.20 | $6.71 |
+
+1. **No wrong visit lengths in 23 first plans, but no proof of a gain yet.** The 3 family A cases that had one under the kept stack (`case_032`, `case_036`, `case_037`) were not reached. The one family A gain, `case_008`, was a review error under the kept stack, not a visit length.
+2. **Two new failures on family B, neither a visit length.** Family B had been 13 of 13 in every earlier run. `case_020`: the first call wrote 80k output tokens and claimed infeasibility with no proof kind, and the S2 retry was cut off at 128k tokens, 1606s in all. `case_022`: the first plan arrived at P8 at 791, before it opens at 805; the review named exactly this issue but returned the same times. Whether the extra field causes these, or they are noise, one partial run cannot tell.
+
+Raw results: `results/schema_proof_verify_claude-sonnet-5-5_low_v10/` (23 cases).
+
 ## Safeguards compared with the literature
 
 Where S1 to S5 sit against published work on LLM planning and self-correction. The references are from general knowledge of the field, not a systematic search.
@@ -700,7 +727,8 @@ Every valid plan was accepted by the checker on the first call. Cost uses Sonnet
 - Run the classical solver on `case_001` to `case_039`, timed the same way, so speed can be compared case by case (done for `case_040` to `case_059`).
 - Make the review safer: for example, keep the original plan when the revision changes the number of days or POIs, read from the LLM's own output only (case_008).
 - A cap on time or output tokens for runaway calls such as case_048, as a separate safeguard. S5 showed the time is in the model's thinking, not in reading the instance, so this is now the main speed lever.
-- A check on visit lengths: the most common slip left (finding 3 of the S5 results and of the final run), missed by the S4 review in 3 of 4 cases on the final run.
+- A check on visit lengths: the most common slip left (finding 3 of the S5 results and of the final run), missed by the S4 review in 3 of 4 cases on the final run. S6 (a `duration` field per stop) is built but its run was stopped after 23 cases; rerun it on the new test cases.
+- On the new test cases, the other easy case safeguards from [Why the kept stack is weaker on the easy cases](#why-the-kept-stack-is-weaker-on-the-easy-cases): a factored review (S7) and a review only on tight cases (S8).
 - Speed up family B: for example, one call that assigns POIs to days followed by one smaller call per day, or the code times option with `v5`.
 - Build more realistic variants of the cases. Harder ones now exist (`case_050` to `case_069`, with the bridge cases `case_040` to `case_049` leading up to them); `case_001` to `case_039` leave little room for the safeguards to show an effect.
 
