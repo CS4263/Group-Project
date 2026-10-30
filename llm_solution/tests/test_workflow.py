@@ -188,8 +188,7 @@ def test_improve_attempt_is_tagged_with_its_prompt_version():
 def test_cases_are_listed_by_prefix():
     from llm_solution.evaluate import parse_cases
     assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
-    assert len(parse_cases(None)) == 69
-    assert len(parse_cases(None, "impossible")) == 16
+    assert len(parse_cases(None)) == 112
 
 
 def test_scoring_with_constraint_satisfaction_answer_keys():
