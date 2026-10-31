@@ -2,8 +2,9 @@
 
 This file describes the format of the files in `input/` and `output/`.
 
-- `input/case_NNN.json` (`case_001`–`case_112`) are the 112 test cases given to a solver; see [STATUS_v1.md](STATUS_v1.md) for what each number is.
+- `input/case_NNN.json` (`case_001`–`case_072`) are the 72 test cases given to a solver; see [STATUS_v2.md](STATUS_v2.md) for what each number is.
 - `output/<same name>.json` is the answer key for the input file with the same name. Never show them to the LLM.
+- The 112 cases before them are in `archive/cases_v1/`; see [STATUS_v1.md](STATUS_v1.md).
 - The earlier set (`case_001`–`case_069`, `impossible_NNN`) is in `archive/cases_v0/`, drawn in [its CASES.md](../archive/cases_v0/docs/CASES.md). Its case numbers are not the current ones. Sections 3 and 4 describe that set.
 
 Each case is a constraint satisfaction problem (CSP): a solver must find **any** plan that meets every rule. Travel is not optimised or scored.
@@ -13,7 +14,7 @@ Each case is a constraint satisfaction problem (CSP): a solver must find **any**
 - **Times** are integer **minutes since midnight** (`540` = 09:00). Every time falls within one day, from `0` (00:00) to `1440` (24:00).
 - **Days** are given by list position: index `0` is Day 1. Times are never pushed past 1440 to mean a later day.
 - **Travel times and durations** are integer minutes.
-- The `id` field inside each `case_NNN` file still holds the original generator name, for example `lad3_uniform_10x12_m1_b` (current set), or `d5_n40_01_b` and `T4_d5_n40_b04_dur30_c` (v0). In the v0 bridge cases `case_040`–`case_049` it is the hard case's name plus `_s<spare minutes>` (see [Earlier cases](#3-earlier-cases-v0-archived)). The case number comes from the file name.
+- The `id` field inside each `case_NNN` file still holds the original generator name, for example `lad3_uniform_6x9_m2_b` (current set), or `d5_n40_01_b` and `T4_d5_n40_b04_dur30_c` (v0). In the v0 bridge cases `case_040`–`case_049` it is the hard case's name plus `_s<spare minutes>` (see [Earlier cases](#3-earlier-cases-v0-archived)). The case number comes from the file name.
 
 ---
 
