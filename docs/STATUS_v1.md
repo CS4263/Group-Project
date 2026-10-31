@@ -1,6 +1,6 @@
 # Status (v1)
 
-This file covers the current case set in `input/` and `output/`. The earlier set and its results are in `archive/cases_v0/` and `docs/STATUS_v0.md`.
+This file covers the earlier 112-case set, now in `archive/cases_v1/` (case numbers below refer to it). The current set is in `docs/STATUS_v2.md`.
 
 ## The case set
 
@@ -49,7 +49,7 @@ Each map is built with a planted plan, and every case is checked to accept it.
 
 ### Map rule
 
-Each size has two maps, m1 and m2, built before any timing. A size uses m1; if any class on m1 found no valid plan in run 1, the size uses m2 for all four classes. The maps used are in `docs/timing/median3/<type>/chosen.json`:
+Each size has two maps, m1 and m2, built before any timing. A size uses m1; if any class on m1 found no valid plan in run 1, the size uses m2 for all four classes. The maps used are in `archive/cases_v1/docs/timing/median3/<type>/chosen.json`:
 
 - clustered: m1 for all 7 sizes
 - corner: m1, except 10x10 on m2 (class b on m1 hit the 1200 s limit)
@@ -82,7 +82,7 @@ Seconds. All 112 cases found a valid plan in all 3 runs; every median is at leas
 
 Rise check: a rises, b NOT RISING, c rises, d rises. Class b breaks only at 10x9 (`case_006`, 621.6 s). The class b times for clustered were carried over from an earlier batch of the same instances (identical apart from the id).
 
-![clustered](timing/median3/clustered/fig_clustered.png)
+![clustered](../archive/cases_v1/docs/timing/median3/clustered/fig_clustered.png)
 
 #### Corner
 
@@ -98,7 +98,7 @@ Rise check: a rises, b NOT RISING, c rises, d rises. Class b breaks only at 10x9
 
 Rise check: a rises, b rises, c rises, d rises. Load noise: 7 rows of run 3 were rerun after a pause with 7 solves in parallel instead of 10 (about 30% faster); they are the low value in their medians, so those medians come from runs 1 and 2. 10x10_m2_a (141 / 170 / 170 s) overlapped other work in runs 2 and 3, which puts a (`case_037`) about 28 s above b to d at 10x10.
 
-![corner](timing/median3/corner/fig_corner.png)
+![corner](../archive/cases_v1/docs/timing/median3/corner/fig_corner.png)
 
 #### Oneway
 
@@ -114,7 +114,7 @@ Rise check: a rises, b rises, c rises, d rises. Load noise: 7 rows of run 3 were
 
 Rise check: a rises, b rises, c rises, d rises. 10x9 and 10x11 are on m2. 11x10 d (`case_084`) is about 2.2 x the other classes in all 3 runs (761 to 780 s); it is the last size, so the line still rises.
 
-![oneway](timing/median3/oneway/fig_oneway.png)
+![oneway](../archive/cases_v1/docs/timing/median3/oneway/fig_oneway.png)
 
 #### Uniform
 
@@ -130,11 +130,11 @@ Rise check: a rises, b rises, c rises, d rises. 10x9 and 10x11 are on m2. 11x10 
 
 Rise check: a rises, b NOT RISING, c NOT RISING, d rises. Breaks: b at 10x9 (`case_090`, 195.7 s) > 10x10 (138.6 s); b at 10x12 (`case_102`, 640.8 s) > 10x13 (267.2 s); c at 10x11 (`case_099`, 287.7 s) > 10x12 (190.6 s). These are the same in all 3 runs (10x9 b 193 / 196 / 215; 10x12 b 674 / 641 / 624; 10x11 c 288 / 282 / 290), so they come from how hard that one map is for that one class, not from noise.
 
-![uniform](timing/median3/uniform/fig_uniform.png)
+![uniform](../archive/cases_v1/docs/timing/median3/uniform/fig_uniform.png)
 
 ### One more run, 4 solves in parallel
 
-All 112 cases once more, 4 at a time, longest first (81 min 46 s in total). Each solve took about 0.82 x its 3-run median. All 112 found a valid plan; the lowest time was 60.1 s (oneway 10x8 a, `case_057`), and every search ended under 1200 s. Results in `docs/timing/procs4/` (`runs.csv`, `table.txt`, one figure per type). This run is kept separate and is not part of the medians above.
+All 112 cases once more, 4 at a time, longest first (81 min 46 s in total). Each solve took about 0.82 x its 3-run median. All 112 found a valid plan; the lowest time was 60.1 s (oneway 10x8 a, `case_057`), and every search ended under 1200 s. Results in `archive/cases_v1/docs/timing/procs4/` (`runs.csv`, `table.txt`, one figure per type). This run is kept separate and is not part of the medians above.
 
 | Type | Rise check | Slow cases |
 |---|---|---|
@@ -147,9 +147,9 @@ The same cases are slow as in the 3-run medians, and the rise checks agree: runn
 
 ## Files
 
-- `input/`, `output/`: the 112 cases and answer keys.
-- `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv` (run 1 also has the m1 rows of sizes that moved to m2), `chosen.json`, `medians.csv` (its `case` column is the size step 1 to 7, not the file number), `table.txt` (the rise check), `fig_<type>.png` and `.pdf`.
-- `docs/timing/procs4/`: `runs.csv`, `table.txt`, and `<type>/medians.csv` (one run each) with `fig_<type>.png` and `.pdf`.
+- `archive/cases_v1/input/`, `archive/cases_v1/output/`: the 112 cases and answer keys.
+- `archive/cases_v1/docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv` (run 1 also has the m1 rows of sizes that moved to m2), `chosen.json`, `medians.csv` (its `case` column is the size step 1 to 7, not the file number), `table.txt` (the rise check), `fig_<type>.png` and `.pdf`.
+- `archive/cases_v1/docs/timing/procs4/`: `runs.csv`, `table.txt`, and `<type>/medians.csv` (one run each) with `fig_<type>.png` and `.pdf`.
 
 ## Open
 

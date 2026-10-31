@@ -1,6 +1,6 @@
 # Status (v0)
 
-This file covers the earlier case set, now in `archive/cases_v0/` (case numbers below refer to it). The current set is in `docs/STATUS_v1.md`.
+This file covers the earlier case set, now in `archive/cases_v0/` (case numbers below refer to it). The current set is in `docs/STATUS_v2.md`; the set before it is in `archive/cases_v1/` and `docs/STATUS_v1.md`.
 
 ## LLM solution
 
