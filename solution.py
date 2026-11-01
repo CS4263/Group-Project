@@ -44,7 +44,7 @@ def build_csp_representation(data: dict) -> dict:
     return plan, full
 
   def _run_end(day, d, legs, split):
-    """When the day's last visit ends at the earliest, or None. With no
+    """Earliest and latest end of the day's last visit, or None. With no
     waiting, each run of visits between the departure and the rest block is
     fixed by its first start."""
     runs = [day[:split], day[split:]] if split else [day]
@@ -61,7 +61,24 @@ def build_csp_representation(data: dict) -> dict:
         return None
       t = lo + off + pois[run[-1]]["duration"]
       i += len(run)
-    return t
+    return t, t + hi - lo
+
+  def day_windows(day, d, closed):
+    """(rest taken, earliest end, latest end) of the day's last visit, one per
+    place the rest block can go; empty if no timing works."""
+    if any(pois[p]["hours"][d] == None for p in day):
+      return []
+    route = [hotel] + day + ([hotel] if closed else [])
+    legs = [T[idx[a]][idx[b]] for a, b in zip(route, route[1:])]
+    if any(leg > max_leg for leg in legs):
+      return []
+    # where the rest block can go: before day[s], or None for no rest (yet)
+    if rest == None or len(day) < 2:
+      splits = [None]
+    else:
+      splits = list(range(1, len(day))) + ([] if closed else [None])
+    windows = ((s != None, _run_end(day, d, legs, s)) for s in splits)
+    return [(taken, *w) for taken, w in windows if w != None]
 
   def day_end(day, d, closed):
     """Earliest time day d's last visit can end (0 for an empty day), or None
@@ -69,21 +86,25 @@ def build_csp_representation(data: dict) -> dict:
     block and to get back by DAY_END."""
     if not day:
       return 0
-    if any(pois[p]["hours"][d] == None for p in day):
+    windows = day_windows(day, d, closed)
+    if not windows:
       return None
-    route = [hotel] + day + ([hotel] if closed else [])
-    legs = [T[idx[a]][idx[b]] for a, b in zip(route, route[1:])]
-    if any(leg > max_leg for leg in legs):
+    end = min(lo for _, lo, _ in windows)
+    if closed and end + T[idx[day[-1]]][idx[hotel]] > DAY_END:
       return None
-    # where the rest block can go: before day[s], or None for no rest (yet)
-    if rest == None or len(day) < 2:
-      splits = [None]
-    else:
-      splits = list(range(1, len(day))) + ([] if closed else [None])
-    ends = [t for t in (_run_end(day, d, legs, s) for s in splits) if t != None]
-    if not ends or (closed and min(ends) + legs[-1] > DAY_END):
-      return None
-    return min(ends)
+    return end
+
+  def states(values):
+    """What the rest of the search depends on: one (key, earliest end, latest
+    end) per place today's rest block can go. The key is (day, POIs visited,
+    where we are, one visit today, rest taken); the order of visits is not
+    in it, so routes over the same POIs that end at the same place share it."""
+    plan, _ = split_days(values)
+    day, d = plan[-1], len(plan) - 1
+    base = (d, frozenset(p for p_day in plan for p in p_day), day[-1] if day else hotel, len(day) == 1)
+    if not day:
+      return [(base + (False,), 0, 0)]
+    return [(base + (taken,), lo, hi) for taken, lo, hi in day_windows(day, d, False)]
 
   def all_different(*values):
     # with n + days - 1 positions, this means every POI exactly once
@@ -160,6 +181,7 @@ def build_csp_representation(data: dict) -> dict:
     "domain_values": domain_values,
     "constraints": constraints,
     "split_days": split_days,
+    "states": states,
     "getAnswer": getAnswer
   }
 
@@ -172,8 +194,8 @@ def search(problem: dict):
   domain_values = problem["domain_values"]
   domain = {}
   constraints = problem["constraints"]
-  split_days = problem["split_days"]
-  dead = set()  # keys of partial plans already shown to fail
+  states = problem["states"]
+  dead = {}  # state key -> end ranges already shown to fail
   currGroups = {}
   currSections = {}
   currConstraints = {}
@@ -229,12 +251,10 @@ def search(problem: dict):
   def backtrack(assignment):
     if len(assignment) == len(variables):
       return assignment
-    # the order inside finished days cannot change what comes next, so a
-    # partial plan is known by the day, the set of POIs on finished days and
-    # today's route; one that already failed fails again
-    plan, _ = split_days([assignment.get(v) for v in variables])
-    key = (len(plan), frozenset(p for day in plan[:-1] for p in day), tuple(plan[-1]))
-    if key in dead:
+    # a partial plan fails exactly when all its states fail, and a state whose
+    # end range sits inside one that failed under the same key fails too
+    here = states([assignment.get(v) for v in variables])
+    if all(any(a <= lo and hi <= b for a, b in dead.get(k, ())) for k, lo, hi in here):
       return None
     var = select_unassigned_variables(assignment)
     for value in domain[var]:
@@ -249,7 +269,8 @@ def search(problem: dict):
             return result
         domain.update(saved)
         del assignment[var]
-    dead.add(key)
+    for k, lo, hi in here:
+      dead.setdefault(k, []).append((lo, hi))
     return None
 
   # Ensure node consistency
