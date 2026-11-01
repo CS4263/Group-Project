@@ -54,6 +54,7 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `schema_retry_improve` | yes | feedback, then one improvement round | no | 1 |
 | `schema_proof` | yes | off | no | 1, plus one more call after an unproven infeasibility claim |
 | `schema_proof_verify` | yes | off | 1 round, plans only | 1, plus the `schema_proof` retry |
+| `schema_proof_verify_recheck` | yes | off | 1 round, plus a second review when the first says incorrect | 1, plus the `schema_proof` retry |
 
 The checker exists to score results. The constraint satisfaction results in `docs/STATUS_v0.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
 
@@ -64,6 +65,7 @@ Safeguard semantics:
 - **Improvement round** sends a valid itinerary back with its own travel total, travel per day and five longest legs, all worked out from that itinerary, and asks for a different valid one with less travel. The shorter one is kept only if the checker accepts it, and the optimum from the answer key is never shown. Improvement attempts are tagged `+improve_v2`. The first wording (`improve_v1`) let the model return the same itinerary, and it always did.
 - **Proof retry** (`schema_proof`, needs `--prompt v6` to `v10`) reads only the LLM's own `proof_kind` and `proven` fields. When the LLM claims infeasibility without marking it proven, one more call shows it its reason and asks for a complete itinerary; whatever that call returns is the answer. The checker plays no part.
 - **Self verification** sends the LLM its own itinerary and asks it to recompute every time and check every rule, returning a verdict and a revised itinerary, which replaces the original. In `schema_proof_verify` it runs once, only on plans, after the proof retry.
+- **Recheck of flagged plans** (`schema_proof_verify_recheck`, S7) acts only when the review's own verdict is "incorrect". A second review checks the revised itinerary; if that review also says "incorrect", or the first review gave no revision, the run returns no answer (`flagged_by_review`) instead of a plan the LLM itself rejected. Only the LLM's verdicts decide; the checker plays no part.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 

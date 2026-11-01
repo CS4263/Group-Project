@@ -283,6 +283,40 @@ def test_proof_verify_reviews_the_plan_from_the_retry():
     assert [a["role"] for a in result.attempts] == ["plan", "unproven", "verify"]
 
 
+def run_recheck(texts):
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify_recheck"], prompt="v6")
+    return Planner(client, config).run(INSTANCE), client
+
+
+def test_recheck_confirms_the_review_fix():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": VALID}
+    ok = {"verdict": "correct", "issues": [], "revised": VALID}
+    result, client = run_recheck([reply(BROKEN), reply(flagged), reply(ok)])
+    assert result.returned == VALID and result.abstain_reason is None
+    assert [a["role"] for a in result.attempts] == ["plan", "verify", "recheck"]
+    assert json.dumps(VALID) in client.prompts[2]  # the recheck reviews the revised plan
+
+
+def test_recheck_abstains_when_still_incorrect():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": BROKEN}
+    result, _ = run_recheck([reply(BROKEN), reply(flagged), reply(flagged)])
+    assert result.returned is None and result.abstain_reason == "flagged_by_review"
+
+
+def test_recheck_abstains_when_the_review_gives_no_revision():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": None}
+    result, client = run_recheck([reply(BROKEN), reply(flagged)])
+    assert result.returned is None and result.abstain_reason == "flagged_by_review"
+    assert len(client.prompts) == 2
+
+
+def test_recheck_skipped_when_the_review_says_correct():
+    ok = {"verdict": "correct", "issues": [], "revised": BROKEN}
+    result, client = run_recheck([reply(BROKEN), reply(ok)])
+    assert result.returned == BROKEN and len(client.prompts) == 2  # the checker is never consulted
+
+
 def test_v8_lists_only_allowed_legs_nearest_first():
     instance = copy.deepcopy(INSTANCE)
     instance["constraints"]["max_leg_travel"] = 25

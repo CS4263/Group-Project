@@ -26,6 +26,7 @@ class Config:
     improve_rounds: int = 0      # after a valid plan, ask the LLM for one with less travel (needs the checker)
     proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 to v10)
     verify_rounds: int = MAX_ROUNDS  # cap on self verification rounds
+    recheck_flagged: bool = False  # S7: a plan the review calls incorrect is reviewed again; still incorrect means no answer
 
 
 CONFIGS = {
@@ -41,6 +42,8 @@ CONFIGS = {
     "schema_retry_improve": Config(structured=True, checker="retry", improve_rounds=1),
     "schema_proof": Config(structured=True, proof_retry=True),
     "schema_proof_verify": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1),
+    "schema_proof_verify_recheck": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1,
+                                          recheck_flagged=True),
 }
 
 
@@ -105,7 +108,8 @@ class Planner:
             itinerary_schema = proof_schema(itinerary_schema)
         if cfg.prompt == "v10":
             itinerary_schema = duration_schema(itinerary_schema)
-        schema = verify_schema(itinerary_schema) if role == "verify" else itinerary_schema
+        reviews = role in ("verify", "recheck")
+        schema = verify_schema(itinerary_schema) if reviews else itinerary_schema
         # Cache the instance text only when later calls on this case will repeat it.
         follow_ups = cfg.self_verify or cfg.checker == "retry" or cfg.improve_rounds > 0
         response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,
@@ -115,7 +119,7 @@ class Planner:
             else parse_response(response.text, response.structured)
         raw = obj
         if cfg.code_times and obj is not None:
-            if role == "verify":
+            if reviews:
                 if isinstance(obj.get("revised"), dict):
                     revised, error = expand(instance, obj["revised"])
                     obj = {**obj, "revised": revised} if revised is not None else None
@@ -139,6 +143,7 @@ class Planner:
             obj, error, text = self.ask(instance, attempts, "unproven", sample,
                                         prompts.unproven_prompt(instance, version, obj, structured))
 
+        review = None
         if self.config.self_verify:
             for _ in range(self.config.verify_rounds):
                 # With the proof retry, a claim already carries the LLM's own proof, so only plans are reviewed.
@@ -149,6 +154,17 @@ class Planner:
                 if review is None or review.get("verdict") == "correct" or not isinstance(review.get("revised"), dict):
                     break
                 obj = review["revised"]
+
+        if self.config.recheck_flagged and review is not None and review.get("verdict") != "correct":
+            # S7: decided by the LLM's own review verdicts, never by the checker.
+            flagged = True
+            if isinstance(review.get("revised"), dict):
+                recheck, _, _ = self.ask(instance, attempts, "recheck", sample,
+                                         prompts.verify_prompt(instance, version, json.dumps(obj), structured))
+                flagged = recheck is None or recheck.get("verdict") != "correct"
+            if flagged:
+                attempts[-1]["flagged"] = True
+                obj = None
 
         if self.config.checker == "retry":
             for _ in range(MAX_ROUNDS):
@@ -212,7 +228,9 @@ class Planner:
             chosen = candidates[0]
 
         if chosen is None:
-            if uses_checker:
+            if any(a.get("flagged") for a in result.attempts):
+                result.abstain_reason = "flagged_by_review"
+            elif uses_checker:
                 result.abstain_reason = "unparseable"
             return result
         if uses_checker and not (is_infeasible_claim(chosen) or check(instance, chosen).valid):

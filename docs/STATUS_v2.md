@@ -180,6 +180,22 @@ Seconds per case (W from `widths.json`; "inv" marks an invalid plan):
 | 023 | 7x8 c | 124 | 298 | valid | 214 + 17 | 456.0 | 5.4 |
 | 024 | 7x8 d | 120 | 322 | valid | 168 + 23 | 872.8 | 27.1 |
 
+### What each safeguard did on these cases
+
+- **S1 Proof rule and S2 Unproven claim retry: not exercised.** Neither run claimed infeasibility, and Base did not either, so there was nothing for them to correct. They stay in the stack for the impossible cases, where they were measured on the earlier case set (`docs/STATUS_v0.md`).
+- **S4 Self review: effective.** As a detector it called 3 of the 4 invalid first plans incorrect (`case_003`, `case_007`, `case_020`), missed 1 (`case_015`, a visit ending after closing), and called all 20 valid first plans correct. It fixed 2 of the 3 it flagged. It cost $1.86 of the $9.54 run (most of it the resent instance) and a median 17 s per case.
+- **A gap S4 leaves.** On `case_003` the review said "incorrect: P41 and P44 are never visited", could not fix it, and the workflow still returned that plan as the answer. S7 targets this.
+
+### S7 Recheck of flagged plans
+
+- **Problem it targets.** A plan the LLM's own review calls incorrect is still returned as an answer, so the user receives an invalid plan with nothing to warn them (`case_003`).
+- **Trigger.** The S4 review's verdict is "incorrect". Plans the review calls correct are not touched.
+- **What it does.** If the review gave a revised itinerary, one more review call (the same `verify_prompt`, unchanged) checks the revised itinerary. If that review says "correct", the revised itinerary is the answer, as under S4. If it says "incorrect", or the first review gave no revision, the run returns no answer (`flagged_by_review`) instead of a plan.
+- **What it reads.** The instance and the LLM's own review verdicts. Never the checker.
+- **Cost.** One extra call, only on flagged plans (3 of 24 in the S4 run).
+- **How it is measured.** Within one run: every call is recorded, so the answer S4 alone would have returned (the first review's revision) and the answer after S7 are both scored on the same case. S7 can turn an invalid answer into an abstention (the aim), or a valid answer into an abstention when the second review wrongly says "incorrect" (the cost).
+- **Code.** `recheck_flagged` in `llm_solution/workflow.py`. Run with `--config schema_proof_verify_recheck --prompt v6`.
+
 ## Files
 
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
