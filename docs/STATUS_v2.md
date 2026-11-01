@@ -154,6 +154,16 @@ The LLM time follows window slack W, not size. Spearman correlation of first cal
 - Tight windows (5x9, W 56 to 61): the LLM is slowest here (196 to 659 s), while the CSP takes 51 to 111 s and CP-SAT under 1 s.
 - Wide windows (5x11, W 162 to 187): the LLM takes 55 to 191 s, while the CSP takes 242 to 670 s and CP-SAT 31 to 203 s. Both LLM runs beat CP-SAT on `case_017` and `case_020`.
 
+![time against size and window slack](timing/llm/fig_time_vs_size_and_window.png)
+
+Time per case for the kept stack run, the CSP median and CP-SAT. Hollow circles are the kept stack's invalid plan (`case_007`) and its no answer (`case_021`). Against size, the CSP rises steadily (+0.96) while the LLM does not (-0.14). Against window slack, the LLM falls (-0.53).
+
+![output tokens against size and window slack](timing/llm/fig_tokens_vs_size_and_window.png)
+
+The LLM's first call output tokens, which set its time, averaged over the 3 runs (Base, S4 stack, kept stack) with the range as a bar. The mean falls with window slack (-0.61) and barely follows size (-0.20). The tightest windows (5x9, W 56 to 61) take 32k to 62k tokens on average; W above 160 takes 8k to 16k. The bars are long: the same case can take 2 to 3 times as many tokens in one run as in another.
+
+**Caveat: W and size are not independent in this set.** W was chosen per class and size by CSP solve time, so it rises with size (Spearman +0.70 between W and total POIs). The two axes cannot be fully separated here. Two things point to slack, not size, as the LLM's driver: its correlation with size is weakly negative where a size effect would be positive, and the CSP's +0.63 against W is what its +0.96 against size predicts. A controlled sweep (the same instance with only W changed) would settle it. Both figures are drawn by `scripts/plot_llm_windows.py` from `docs/timing/llm/clustered.csv`.
+
 The comparison is not like for like: different machines, the CSP on 1 core at about 10 solves at once, CP-SAT on 8 workers, and the LLM time includes CLI startup.
 
 Seconds per case (W from `widths.json`). Base + S1 is the first call of the S4 run, so it shows only whether that plan was valid; its time is the first number in the next column. The S4 and S7 columns come from two separate runs. "inv" marks an invalid plan, "fixed" a plan the review fixed, "no answer" a plan S7 withheld:
@@ -238,7 +248,7 @@ What this shows:
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
 - `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv`, `medians.csv` (its `case` column is the size step 1 to 6, not the file number), `widths.json`, `fig_<type>.png` and `.pdf`.
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
-- `docs/timing/llm/clustered.csv`: both LLM runs on the clustered cases, per case, with the CSP and CP-SAT times alongside. The raw run files are in `results/cases_v2/cli/` (not committed).
+- `docs/timing/llm/clustered.csv`: the Base, S4 stack and kept stack runs on the clustered cases, per case (outcome, call times, tokens, first call tokens, violations), with W, total POIs and the CSP and CP-SAT times alongside. `scripts/plot_llm_windows.py` draws `fig_time_vs_size_and_window.png` and `fig_tokens_vs_size_and_window.png` from it. The raw run files are in `results/cases_v2/cli/` (not committed).
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
 
 ## Open
