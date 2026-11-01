@@ -167,6 +167,37 @@ def build_csp_representation(data: dict) -> dict:
     slack = max(min_in[p] for p in open_here)
     fresh.append(max(span + slack - (rest or 0), largest))
 
+  # pigeonhole: POIs that can never share a day (on every day both are open,
+  # neither order fits both windows even with the shortest gap, direct or
+  # through another POI); a group that clashes pairwise needs a day per member
+  min_dur = min((pois[p]["duration"] for p in pois), default=0)
+  min_out = {p: min((T[idx[p]][idx[q]] for q in pois if q != p and T[idx[p]][idx[q]] <= max_leg), default=INF)
+             for p in pois}
+  def fits_after(p, q, d):
+    leg = T[idx[p]][idx[q]]
+    gap = min(leg if leg <= max_leg else INF, min_out[p] + min_dur + min_in[q])
+    return pois[p]["hours"][d]["open"] + pois[p]["duration"] + gap + pois[q]["duration"] <= pois[q]["hours"][d]["close"]
+  never = {p: set() for p in pois}
+  ids = list(pois)
+  for i, p in enumerate(ids):
+    for q in ids[i + 1:]:
+      shared = [d for d in range(days) if pois[p]["hours"][d] and pois[q]["hours"][d]]
+      if shared and not any(fits_after(p, q, d) or fits_after(q, p, d) for d in shared):
+        never[p].add(q)
+        never[q].add(p)
+  cliques = []
+  def grow(r, cand, done):  # Bron-Kerbosch: maximal groups that clash pairwise
+    if not cand and not done:
+      if len(r) > 1:
+        cliques.append(r)
+      return
+    pivot = max(cand | done, key=lambda u: len(never[u] & cand))
+    for v in list(cand - never[pivot]):
+      grow(r | {v}, cand & never[v], done & never[v])
+      cand = cand - {v}
+      done = done | {v}
+  grow(frozenset(), set(pois), set())
+
   def no_poi_left(*values):
     # forward checking from the POIs' side: every unvisited POI must still
     # have a day it can go on, today (if reachable before it closes) or later,
@@ -187,6 +218,8 @@ def build_csp_representation(data: dict) -> dict:
       rest_owed = rest != None and not any(taken for taken, _, _ in windows)
     placed = {p for d in plan for p in d}
     nb = days - today
+    if any(len(c - placed) > nb for c in cliques):
+      return False
     need = [0] * (1 << nb)  # need[m]: time of the POIs whose possible days are exactly m (bit i = day today + i)
     last_close = 0
     for p in pois:
