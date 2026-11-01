@@ -159,6 +159,7 @@ def build_csp_representation(data: dict) -> dict:
     "variables": variables,
     "domain_values": domain_values,
     "constraints": constraints,
+    "split_days": split_days,
     "getAnswer": getAnswer
   }
 
@@ -171,6 +172,8 @@ def search(problem: dict):
   domain_values = problem["domain_values"]
   domain = {}
   constraints = problem["constraints"]
+  split_days = problem["split_days"]
+  dead = set()  # keys of partial plans already shown to fail
   currGroups = {}
   currSections = {}
   currConstraints = {}
@@ -226,6 +229,13 @@ def search(problem: dict):
   def backtrack(assignment):
     if len(assignment) == len(variables):
       return assignment
+    # the order inside finished days cannot change what comes next, so a
+    # partial plan is known by the day, the set of POIs on finished days and
+    # today's route; one that already failed fails again
+    plan, _ = split_days([assignment.get(v) for v in variables])
+    key = (len(plan), frozenset(p for day in plan[:-1] for p in day), tuple(plan[-1]))
+    if key in dead:
+      return None
     var = select_unassigned_variables(assignment)
     for value in domain[var]:
       if is_consistent(var, value, assignment):
@@ -239,6 +249,7 @@ def search(problem: dict):
             return result
         domain.update(saved)
         del assignment[var]
+    dead.add(key)
     return None
 
   # Ensure node consistency

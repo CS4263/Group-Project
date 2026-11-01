@@ -90,16 +90,31 @@ After implementing it, `python verify.py` on the same five cases:
   case_049   300 s   TIMEOUT
 
 It is the only single change that solved anything, but it is not enough on its own.
+
+Second change, now implemented: the dead-end memo (section 5, item 1). When
+backtrack fails at a partial plan, it saves a key: (current day, set of POIs on
+finished days, today's route in order). Any later partial plan with the same key is
+skipped. This is safe because every rule depends only on which POIs are already
+placed and on today's route, never on the order inside finished days.
+
+With both changes, `python verify.py`, 300 s limit:
+
+  case_001   225 s   VALID    (was TIMEOUT)
+  case_002     6 s   VALID    (was 25 s)
+  case_004   300 s   TIMEOUT
+  case_025   300 s   TIMEOUT
+  case_049   300 s   TIMEOUT
+
+Memory stays small (about 1 GB after 9 minutes on one case). On the 16 small
+impossible cases in archive/cases_v0, answers with and without the memo are the
+same wherever both finish.
 For reference, CP-SAT solves case_001 in 0.22 s and the earlier tuned CSP solver
 (in git history) in about 110 s.
 
 
 5. Further optimisations, most impactful first
 ----------------------------------------------
-1. Dead-end memo: once a partial plan fails, remember (number of days, set of POIs on
-   finished days, today's route). The order inside a finished day does not affect the
-   rest of the trip, so the same dead end comes back in many orders. Measured: with
-   this check, case_002 dropped from 54 s to 12 s.
+1. Dead-end memo: DONE, see section 4.
 2. Time-left check: the unvisited POIs' visit lengths plus their shortest incoming legs
    must fit in the time the remaining days can offer (checked for each set of
    remaining days, Hall's condition).
