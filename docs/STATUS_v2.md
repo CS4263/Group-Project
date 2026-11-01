@@ -108,20 +108,25 @@ Seconds:
 
 ## LLM solution
 
-Clustered cases only (`case_001` to `case_024`). Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings.
+Clustered cases (`case_001` to `case_024`); corner and uniform are being run with the kept stack only (see below). Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings.
 
-Two setups:
+Setups:
 
 | Setup | Command options | What it adds |
 |---|---|---|
 | Base | `--config schema --prompt v5` | Structured output only |
-| Kept stack | `--config schema_proof_verify --prompt v6` | Base, plus the proof rule (S1), a retry when an infeasible claim has no proof (S2), and a self review call (S4) |
+| S4 stack | `--config schema_proof_verify --prompt v6` | Base, plus the proof rule (S1), a retry when an infeasible claim has no proof (S2), and a self review call (S4) |
+| Kept stack | `--config schema_proof_verify_recheck --prompt v6` | The S4 stack, plus a second review of plans the first review calls incorrect, with no answer if still incorrect (S7) |
 
-The kept stack scores its first call separately, so the run also gives the result with S1 alone (first call) and the effect of the review.
+Every call is scored separately, so one run of a stack also gives the result of its first call (Base + S1) and of each later safeguard on the same plans.
+
+**Kept stack and reference.** The kept stack is Base + S1 + S2 + S4 + S7 (S7 was kept after its clustered run, see [S7 results](#s7-results)). It is the reference every new safeguard (S8 onward) is compared against. Base keeps its meaning: the plain LLM with structured output, so the report can show what each safeguard adds to the unprotected model.
+
+**Base on clustered only.** Base is run on the clustered cases. Corner (`case_025` to `case_048`) and uniform (`case_049` to `case_072`) are run with the kept stack only: on solvable cases S1 and S2 had nothing to act on, and Base against the first call (Base + S1) differed only by run to run noise on clustered, so a separate Base run would add cost without information. On those sets the first call of the kept stack stands in for Base, and S4 and S7 are measured within the run.
 
 ### Results
 
-| | Base | Kept stack: first call (Base + S1) | Kept stack: after review (S4) |
+| | Base | S4 stack: first call (Base + S1) | S4 stack: after review (S4) |
 |---|---:|---:|---:|
 | Valid | 21 of 24 | 20 of 24 | 22 of 24 |
 | False infeasible | 0 | 0 | 0 |
@@ -134,17 +139,17 @@ The kept stack scores its first call separately, so the run also gives the resul
 
 - The review (S4) fixed 2 plans (`case_007`, `case_020`) and broke none. It took 14 to 28 s per case (median 17 s). On the 112 case set it damaged plans at 130 POIs; at 45 to 56 POIs it did not.
 - S2 never fired: no run claimed infeasibility, which is expected since every case is solvable. S1 and S2 can only be judged on a set with impossible cases.
-- Base failed `case_005` (early arrival, window open, duration), `case_012` (2 time mismatches) and `case_019` (1 time mismatch). The kept stack failed `case_003` (2 POIs missing; the model said in its reason that it could not place them) and `case_015` (1 window close). The cases that fail differ between the two runs, so with 1 run per case the gap between 21 and 22 valid is within run to run noise.
-- The planning call takes almost all the time. The review adds input tokens (it resends the instance), so the kept stack costs about 20% more.
+- Base failed `case_005` (early arrival, window open, duration), `case_012` (2 time mismatches) and `case_019` (1 time mismatch). The S4 stack failed `case_003` (2 POIs missing; the model said in its reason that it could not place them) and `case_015` (1 window close). The cases that fail differ between the two runs, so with 1 run per case the gap between 21 and 22 valid is within run to run noise.
+- The planning call takes almost all the time. The review adds input tokens (it resends the instance), so the S4 stack costs about 20% more.
 
 ### Against the classical solvers
 
-| Valid LLM plans faster than | Base | Kept stack |
+| Valid LLM plans faster than | Base | S4 stack |
 |---|---|---|
 | CSP median | 12 of 21 | 17 of 22 |
 | CP-SAT | 2 of 21 (`case_017`, `case_020`) | 2 of 22 (`case_017`, `case_020`) |
 
-The LLM time follows window slack W, not size. Spearman correlation of first call output tokens with W is -0.47 (Base) and -0.71 (kept stack); with total POIs it is -0.20 and -0.21. This is the opposite of the classical solvers:
+The LLM time follows window slack W, not size. Spearman correlation of first call output tokens with W is -0.47 (Base) and -0.71 (S4 stack); with total POIs it is -0.20 and -0.21. This is the opposite of the classical solvers:
 
 - Tight windows (5x9, W 56 to 61): the LLM is slowest here (196 to 659 s), while the CSP takes 51 to 111 s and CP-SAT under 1 s.
 - Wide windows (5x11, W 162 to 187): the LLM takes 55 to 191 s, while the CSP takes 242 to 670 s and CP-SAT 31 to 203 s. Both LLM runs beat CP-SAT on `case_017` and `case_020`.
@@ -195,6 +200,7 @@ Seconds per case (W from `widths.json`). Base + S1 is the first call of the S4 r
 - **Cost.** One extra call, only on flagged plans (3 of 24 in the S4 run).
 - **How it is measured.** Within one run: every call is recorded, so the answer S4 alone would have returned (the first review's revision) and the answer after S7 are both scored on the same case. S7 can turn an invalid answer into an abstention (the aim), or a valid answer into an abstention when the second review wrongly says "incorrect" (the cost).
 - **Code.** `recheck_flagged` in `llm_solution/workflow.py`. Run with `--config schema_proof_verify_recheck --prompt v6`.
+- **Status.** Kept. It removed one invalid answer at the cost of one extra call on one case, and changed nothing where the review said "correct". The kept stack is now Base + S1 + S2 + S4 + S7.
 
 ### S7 results
 
@@ -239,4 +245,4 @@ What this shows:
 
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
-- LLM results cover the clustered cases only; corner and uniform are not run yet.
+- LLM results cover the clustered cases only; corner and uniform are being run with the kept stack.
