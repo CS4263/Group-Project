@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from . import prompts
 from .checker import check
 from .parser import parse_response
-from .schemas import CODE_TIMES_ITINERARY_SCHEMA, ITINERARY_SCHEMA, duration_schema, planner_view, proof_schema, verify_schema
+from .schemas import (CODE_TIMES_ITINERARY_SCHEMA, ITINERARY_SCHEMA, duration_schema, planner_view, proof_schema,
+                      verify_schema, worked_schema)
 from .timing import expand
 
 MAX_ROUNDS = 5  # cap on checker feedback retries, and on self-verification rounds
@@ -24,7 +25,7 @@ class Config:
     prompt: str = "v1"           # prompt version, see prompts.py
     code_times: bool = False     # LLM picks order, departure and rest length; code fills in times
     improve_rounds: int = 0      # after a valid plan, ask the LLM for one with less travel (needs the checker)
-    proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 to v10)
+    proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 to v11)
     verify_rounds: int = MAX_ROUNDS  # cap on self verification rounds
     recheck_flagged: bool = False  # S7: a plan the review calls incorrect is reviewed again; still incorrect means no answer
 
@@ -104,10 +105,12 @@ class Planner:
     def ask(self, instance: dict, attempts: list[dict], role: str, sample: int, user: str):
         cfg = self.config
         itinerary_schema = CODE_TIMES_ITINERARY_SCHEMA if cfg.code_times else ITINERARY_SCHEMA
-        if cfg.prompt in ("v6", "v7", "v8", "v9", "v10"):
+        if cfg.prompt in ("v6", "v7", "v8", "v9", "v10", "v11"):
             itinerary_schema = proof_schema(itinerary_schema)
         if cfg.prompt == "v10":
             itinerary_schema = duration_schema(itinerary_schema)
+        if cfg.prompt == "v11":
+            itinerary_schema = worked_schema(itinerary_schema)
         reviews = role in ("verify", "recheck")
         schema = verify_schema(itinerary_schema) if reviews else itinerary_schema
         # Cache the instance text only when later calls on this case will repeat it.

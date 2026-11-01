@@ -146,6 +146,23 @@ def duration_schema(itinerary_schema: dict) -> dict:
     return {**itinerary_schema, "properties": {**itinerary_schema["properties"], "days": days}}
 
 
+def worked_schema(itinerary_schema: dict) -> dict:
+    """The itinerary schema with every leg and arrival written out, for prompt v11 (S8).
+
+    The fields come in the order the times are worked out: travel, arrive, start, duration, end.
+    """
+    stop = {**STOP_SCHEMA,
+            "properties": {"poi": {"type": "string"}, "travel": {"type": "integer"}, "arrive": {"type": "integer"},
+                           "start": {"type": "integer"}, "duration": {"type": "integer"}, "end": {"type": "integer"}},
+            "required": ["poi", "travel", "arrive", "start", "duration", "end"]}
+    day = {**DAY_SCHEMA,
+           "properties": {"depart": NULLABLE_INT, "stops": {"type": "array", "items": stop}, "rest": REST_SCHEMA,
+                          "return_travel": NULLABLE_INT, "return": NULLABLE_INT},
+           "required": ["depart", "stops", "rest", "return_travel", "return"]}
+    days = {"type": ["array", "null"], "items": day}
+    return {**itinerary_schema, "properties": {**itinerary_schema["properties"], "days": days}}
+
+
 def verify_schema(itinerary_schema: dict) -> dict:
     return {
         "type": "object",

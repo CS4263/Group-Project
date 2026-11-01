@@ -25,6 +25,10 @@ Prompt versions:
   nearest first. Without max_leg_travel the rows are as in v6.
 - v10: v6 with a duration field in every stop: the model copies the POI's
   duration next to start and end, and end must equal start + duration.
+- v11: v6 with the times worked out in the answer (S8): every stop gives the
+  travel minutes of the leg into it, the arrival, the start, the POI's
+  duration and the end, and every day gives the travel minutes back to the
+  hotel, so each time is written next to the numbers it is added from.
 
 The text of an existing version must never change, so results stay
 attributable to the prompt that produced them. Add a new version instead.
@@ -35,7 +39,7 @@ length; code adds up the times (see timing.py).
 
 import json
 
-PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10")
+PROMPT_VERSIONS = ("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11")
 
 RULES = """\
 Rules (all times are integer minutes since midnight, 540 = 09:00):
@@ -179,6 +183,39 @@ def with_durations(answer: dict, instance: dict) -> dict:
     return {**answer, "days": days}
 
 
+WORKED_STOPS_FIELD = (
+    '      "stops": [{"poi": "P2", "travel": int, "arrive": int, "start": int, "duration": int, "end": int}, ...],\n'
+    "                                  travel: minutes of the leg into this stop, from the hotel, the previous stop\n"
+    "                                  or the rest; arrive = the departure before that leg + travel; start = arrive;\n"
+    "                                  duration: that POI's duration copied from the POI list; end = start + duration\n")
+RETURN_FIELD = '      "return": int or null       hotel arrival (null only on a day with no visits)\n'
+WORKED_RETURN_FIELD = (
+    '      "return_travel": int or null,  minutes of the leg from the last stop back to the hotel\n'
+    '      "return": int or null       hotel arrival = the last stop\'s end + return_travel (null only on a day with no visits)\n')
+
+
+def with_worked_times(answer: dict, instance: dict) -> dict:
+    """The worked example's answer with every leg and arrival written out, for v11."""
+    durations = {p["id"]: p["duration"] for p in instance["pois"]}
+    nodes, minutes = instance["travel"]["nodes"], instance["travel"]["minutes"]
+    leg = lambda a, b: minutes[nodes.index(a)][nodes.index(b)]
+    hotel = instance["hotel"]["id"]
+    days = []
+    for day in answer["days"]:
+        place, clock, stops = hotel, day["depart"], []
+        for s in day["stops"]:
+            travel = leg(place, s["poi"])
+            stops.append({"poi": s["poi"], "travel": travel, "arrive": clock + travel, "start": s["start"],
+                          "duration": durations[s["poi"]], "end": s["end"]})
+            place, clock = s["poi"], s["end"]
+            if day["rest"] and day["rest"]["after"] == s["poi"]:
+                clock = day["rest"]["end"]
+        back = leg(place, hotel) if day["stops"] else None
+        days.append({"depart": day["depart"], "stops": stops, "rest": day["rest"],
+                     "return_travel": back, "return": day["return"]})
+    return {**answer, "days": days}
+
+
 CONFLICT_FIELD = '  "conflict_pois": null, or the POI ids that make it impossible\n}'
 PROOF_FIELDS = (
     '  "conflict_pois": null, or the POI ids that make it impossible,\n'
@@ -234,27 +271,31 @@ def render(instance: dict, version: str) -> str:
 
 def system_prompt(version: str, code_times: bool) -> str:
     rules = RULES.replace(INFEASIBLE_RULE, STRICT_INFEASIBLE_RULE) if version in ("v4", "v5") else RULES
-    if version in ("v6", "v7", "v8", "v9", "v10"):
+    if version in ("v6", "v7", "v8", "v9", "v10", "v11"):
         rules = RULES.replace(INFEASIBLE_RULE, PROOF_RULE)
-    if version in ("v5", "v6", "v7", "v8", "v9", "v10"):
+    if version in ("v5", "v6", "v7", "v8", "v9", "v10", "v11"):
         rules = rules.replace(OBJECTIVE_RULE, GOAL_RULE)
     if version == "v7":
         rules += "\n" + AUDIT_RULE
     output_format = CODE_TIMES_FORMAT if code_times else FORMAT
-    if version in ("v6", "v7", "v8", "v9", "v10"):
+    if version in ("v6", "v7", "v8", "v9", "v10", "v11"):
         output_format = output_format.replace(CONFLICT_FIELD, PROOF_FIELDS)
     if version == "v10":
         output_format = output_format.replace(STOPS_FIELD, DURATION_STOPS_FIELD)
+    if version == "v11":
+        output_format = output_format.replace(STOPS_FIELD, WORKED_STOPS_FIELD).replace(RETURN_FIELD, WORKED_RETURN_FIELD)
     text = ("You are an itinerary planner. You plan by reasoning, without running code or calling tools. "
             f"Do not write code.\n\n{rules}\n\n{output_format}")
     if version == "v1":
         return text
     answer = EXAMPLE_ANSWER_CODE_TIMES if code_times else EXAMPLE_ANSWER
-    if version in ("v6", "v7", "v8", "v9", "v10"):
+    if version in ("v6", "v7", "v8", "v9", "v10", "v11"):
         answer = {**answer, "proof_kind": None, "proven": None}
     if version == "v10":
         answer = with_durations(answer, EXAMPLE_INSTANCE)
-    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9", "v10") else EXAMPLE_REASONING
+    if version == "v11":
+        answer = with_worked_times(answer, EXAMPLE_INSTANCE)
+    reasoning = EXAMPLE_REASONING.replace(EXAMPLE_TRAVEL_TOTAL, "") if version in ("v5", "v6", "v7", "v8", "v9", "v10", "v11") else EXAMPLE_REASONING
     text += ("\n\nWorked example.\n" + render(EXAMPLE_INSTANCE, version)
              + "\n\nReasoning:\n" + reasoning + "\n\nAnswer:\n" + json.dumps(answer))
     if version == "v3":

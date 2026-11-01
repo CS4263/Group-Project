@@ -365,3 +365,38 @@ def test_v10_schema_requires_the_duration_in_plans_and_reviews():
     assert stop["required"] == ["poi", "start", "duration", "end"] and stop["additionalProperties"] is False
     revised = verify_schema(duration_schema(ITINERARY_SCHEMA))["properties"]["revised"]
     assert "duration" in revised["properties"]["days"]["items"]["properties"]["stops"]["items"]["required"]
+
+
+def test_v11_writes_out_every_leg_and_arrival():
+    v6, v11 = prompts.system_prompt("v6", False), prompts.system_prompt("v11", False)
+    assert prompts.WORKED_STOPS_FIELD in v11 and prompts.WORKED_STOPS_FIELD not in v6
+    assert prompts.WORKED_RETURN_FIELD in v11 and prompts.PROOF_RULE in v11
+    assert '"poi": "P2", "travel": 35, "arrive": 540, "start": 540, "duration": 60, "end": 600' in v11
+    assert '"poi": "P1", "travel": 15, "arrive": 675' in v11  # the leg after the rest block
+    assert '"return_travel": 20, "return": 755' in v11
+    assert prompts.render(INSTANCE, "v11") == prompts.render(INSTANCE, "v6")
+
+
+def test_v11_worked_example_adds_up():
+    answer = prompts.with_worked_times(prompts.EXAMPLE_ANSWER, prompts.EXAMPLE_INSTANCE)
+    for day in answer["days"]:
+        for s in day["stops"]:
+            assert s["arrive"] == s["start"] and s["end"] == s["start"] + s["duration"]
+        assert day["return"] == day["stops"][-1]["end"] + day["return_travel"]
+
+
+def test_v11_schema_orders_the_worked_fields_in_plans_and_reviews():
+    from llm_solution.schemas import ITINERARY_SCHEMA, verify_schema, worked_schema
+    day = worked_schema(ITINERARY_SCHEMA)["properties"]["days"]["items"]
+    stop = day["properties"]["stops"]["items"]
+    assert list(stop["properties"]) == ["poi", "travel", "arrive", "start", "duration", "end"]
+    assert stop["required"] == list(stop["properties"]) and stop["additionalProperties"] is False
+    assert day["required"] == ["depart", "stops", "rest", "return_travel", "return"]
+    revised = verify_schema(worked_schema(ITINERARY_SCHEMA))["properties"]["revised"]
+    assert "arrive" in revised["properties"]["days"]["items"]["properties"]["stops"]["items"]["required"]
+
+
+def test_worked_fields_do_not_change_the_score():
+    from llm_solution.checker import check
+    worked = prompts.with_worked_times(VALID, INSTANCE)
+    assert check(INSTANCE, worked).valid == check(INSTANCE, VALID).valid
