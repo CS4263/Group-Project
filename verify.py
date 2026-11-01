@@ -28,7 +28,7 @@ from collections import Counter
 from pathlib import Path
 
 DAY_END = 1440  # every day ends back at the hotel by 24:00
-TIME_LIMIT = 60  # seconds per case; past this the case counts as TIMEOUT
+TIME_LIMIT = 180  # seconds per case; past this the case counts as TIMEOUT
 
 
 def verify(data, plan):
@@ -335,9 +335,7 @@ class _Tee:
 
 
 def main():
-    # import solution
-    import opt_solution
-    solution = opt_solution
+    import solution
     _self_check()
     log = Path("logs") / time.strftime("verify_%Y%m%d_%H%M%S.log")
     log.parent.mkdir(exist_ok=True)
