@@ -106,15 +106,90 @@ Seconds:
 | 017–020 | 202.7, 61.1, 31.7, 88.0 | 041–044 | 15.2, 29.3, 9.8, 35.1 | 065–068 | 324.6, 322.5, 14.5, timeout |
 | 021–024 | 3.3, 5.9, 5.4, 27.1 | 045–048 | 1.0, 0.8, 0.8, 15.6 | 069–072 | 6.8, 4.2, 3.9, 85.5 |
 
+## LLM solution
+
+Clustered cases only (`case_001` to `case_024`). Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings.
+
+Two setups:
+
+| Setup | Command options | What it adds |
+|---|---|---|
+| Base | `--config schema --prompt v5` | Structured output only |
+| Kept stack | `--config schema_proof_verify --prompt v6` | Base, plus the proof rule (S1), a retry when an infeasible claim has no proof (S2), and a self review call (S4) |
+
+The kept stack scores its first call separately, so the run also gives the result with S1 alone (first call) and the effect of the review.
+
+### Results
+
+| | Base | Kept stack: first call (Base + S1) | Kept stack: after review (S4) |
+|---|---:|---:|---:|
+| Valid | 21 of 24 | 20 of 24 | 22 of 24 |
+| False infeasible | 0 | 0 | 0 |
+| Median time, all cases | 162 s | | 137 s |
+| Median time, valid plans | 191 s | | 121 s |
+| Range | 55 to 563 s | | 73 to 659 s |
+| Total time | 1.4 h | | 1.43 h |
+| Input / output tokens | 502k / 697k | | 1,063k / 741k |
+| Cost at API prices ($2 / $10 per million) | $7.98 | | $9.54 |
+
+- The review (S4) fixed 2 plans (`case_007`, `case_020`) and broke none. It took 14 to 28 s per case (median 17 s). On the 112 case set it damaged plans at 130 POIs; at 45 to 56 POIs it did not.
+- S2 never fired: no run claimed infeasibility, which is expected since every case is solvable. S1 and S2 can only be judged on a set with impossible cases.
+- Base failed `case_005` (early arrival, window open, duration), `case_012` (2 time mismatches) and `case_019` (1 time mismatch). The kept stack failed `case_003` (2 POIs missing; the model said in its reason that it could not place them) and `case_015` (1 window close). The cases that fail differ between the two runs, so with 1 run per case the gap between 21 and 22 valid is within run to run noise.
+- The planning call takes almost all the time. The review adds input tokens (it resends the instance), so the kept stack costs about 20% more.
+
+### Against the classical solvers
+
+| Valid LLM plans faster than | Base | Kept stack |
+|---|---|---|
+| CSP median | 12 of 21 | 17 of 22 |
+| CP-SAT | 2 of 21 (`case_017`, `case_020`) | 2 of 22 (`case_017`, `case_020`) |
+
+The LLM time follows window slack W, not size. Spearman correlation of first call output tokens with W is -0.47 (Base) and -0.71 (kept stack); with total POIs it is -0.20 and -0.21. This is the opposite of the classical solvers:
+
+- Tight windows (5x9, W 56 to 61): the LLM is slowest here (196 to 659 s), while the CSP takes 51 to 111 s and CP-SAT under 1 s.
+- Wide windows (5x11, W 162 to 187): the LLM takes 55 to 191 s, while the CSP takes 242 to 670 s and CP-SAT 31 to 203 s. Both LLM runs beat CP-SAT on `case_017` and `case_020`.
+
+The comparison is not like for like: different machines, the CSP on 1 core at about 10 solves at once, CP-SAT on 8 workers, and the LLM time includes CLI startup.
+
+Seconds per case (W from `widths.json`; "inv" marks an invalid plan):
+
+| Case | Size, class | W | Base | Kept: first call | Kept: plan + review | CSP | CP-SAT |
+|---|---|---:|---:|---|---:|---:|---:|
+| 001 | 5x9 a | 56 | 563 | valid | 562 + 17 | 110.8 | 0.2 |
+| 002 | 5x9 b | 61 | 415 | valid | 344 + 14 | 65.9 | 0.2 |
+| 003 | 5x9 c | 61 | 375 | inv | 631 + 28 (inv) | 50.6 | 0.2 |
+| 004 | 5x9 d | 59 | 202 | valid | 181 + 15 | 73.9 | 0.7 |
+| 005 | 6x8 a | 82 | 57 (inv) | valid | 82 + 18 | 176.7 | 1.5 |
+| 006 | 6x8 b | 102 | 125 | valid | 65 + 16 | 138.7 | 2.3 |
+| 007 | 6x8 c | 106 | 104 | inv | 83 + 18 (fixed) | 160.9 | 1.4 |
+| 008 | 6x8 d | 109 | 163 | valid | 80 + 16 | 107.9 | 9.2 |
+| 009 | 5x10 a | 108 | 71 | valid | 81 + 16 | 187.8 | 3.5 |
+| 010 | 5x10 b | 88 | 477 | valid | 125 + 18 | 186.4 | 1.3 |
+| 011 | 5x10 c | 108 | 161 | valid | 281 + 15 | 177.7 | 1.6 |
+| 012 | 5x10 d | 132 | 96 (inv) | valid | 60 + 20 | 171.6 | 31.9 |
+| 013 | 6x9 a | 78 | 315 | valid | 389 + 16 | 234.5 | 1.3 |
+| 014 | 6x9 b | 105 | 76 | valid | 113 + 18 | 257.5 | 2.0 |
+| 015 | 6x9 c | 72 | 294 | inv | 485 + 17 (inv) | 242.1 | 0.4 |
+| 016 | 6x9 d | 112 | 267 | valid | 89 + 21 | 237.4 | 5.9 |
+| 017 | 5x11 a | 187 | 191 | valid | 67 + 16 | 294.4 | 202.7 |
+| 018 | 5x11 b | 187 | 78 | valid | 62 + 19 | 519.6 | 61.1 |
+| 019 | 5x11 c | 184 | 55 (inv) | valid | 57 + 16 | 241.7 | 31.7 |
+| 020 | 5x11 d | 162 | 67 | inv | 56 + 22 (fixed) | 670.4 | 88.0 |
+| 021 | 7x8 a | 108 | 129 | valid | 132 + 17 | 632.1 | 3.3 |
+| 022 | 7x8 b | 108 | 155 | valid | 321 + 20 | 650.1 | 5.9 |
+| 023 | 7x8 c | 124 | 298 | valid | 214 + 17 | 456.0 | 5.4 |
+| 024 | 7x8 d | 120 | 322 | valid | 168 + 23 | 872.8 | 27.1 |
+
 ## Files
 
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
 - `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv`, `medians.csv` (its `case` column is the size step 1 to 6, not the file number), `widths.json`, `fig_<type>.png` and `.pdf`.
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
+- `docs/timing/llm/clustered.csv`: both LLM runs on the clustered cases, per case, with the CSP and CP-SAT times alongside. The raw run files are in `results/cases_v2/cli/` (not committed).
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
 
 ## Open
 
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
-- No LLM results on this set yet.
+- LLM results cover the clustered cases only; corner and uniform are not run yet.
