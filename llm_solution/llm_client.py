@@ -32,6 +32,8 @@ class LLMResponse:
     output_tokens: int
     error: str | None = None
     turns: int | None = None  # claude CLI turns; above 2 means hidden structured output retries
+    cache_read_tokens: int = 0  # part of input_tokens served from the prompt cache (billed at 0.1x)
+    cache_write_tokens: int = 0  # part of input_tokens written to the prompt cache (billed at 1.25x or 2x)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -50,7 +52,8 @@ class ClaudeCLIClient:
         self.effort = effort  # low, medium, high, xhigh, max; None keeps the model default
         self.timeout_s = timeout_s
 
-    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None,
+             cache_prefix: str | None = None) -> LLMResponse:
         cmd = ["claude", "-p", "--model", self.model, "--output-format", "json",
                "--tools", "", "--setting-sources", "", "--strict-mcp-config",
                "--no-session-persistence", "--system-prompt", system]
@@ -115,7 +118,8 @@ class DeepSeekClient:
         self.timeout_s = timeout_s
         self.key = env_value("DEEPSEEK_API_TOKEN")
 
-    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None,
+             cache_prefix: str | None = None) -> LLMResponse:
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -165,6 +169,11 @@ class AnthropicClient:
     the answer keys or run code. Responses are streamed so long thinking never
     hits an HTTP timeout; timeout_s caps the whole call, which the SDK's own
     per-read timeout cannot do.
+
+    Prompt caching never changes what the model sees, only what the input costs.
+    The system prompt is the same for every case, so it is cached for an hour.
+    cache_prefix is the instance text that later calls on the same case repeat
+    (review, retries); it is cached for five minutes, the cheaper write.
     """
 
     MAX_TOKENS = 128000  # the model maximum, so long thinking is never cut off
@@ -175,18 +184,24 @@ class AnthropicClient:
         self.timeout_s = timeout_s
         self.client = anthropic.Anthropic(api_key=env_value("CLAUDE_API_TOKEN"))
 
-    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None,
+             cache_prefix: str | None = None) -> LLMResponse:
         # The installed SDK predates the output_config parameter, so it goes through extra_body.
         output_config = {}
         if self.effort is not None:
             output_config["effort"] = self.effort
         if json_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": json_schema}
+        system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
+        content = [{"type": "text", "text": user}]
+        if cache_prefix and user.startswith(cache_prefix) and len(user) > len(cache_prefix):
+            content = [{"type": "text", "text": cache_prefix, "cache_control": {"type": "ephemeral"}},
+                       {"type": "text", "text": user[len(cache_prefix):]}]
         start = time.monotonic()
         try:
             with self.client.messages.stream(
-                model=self.model, max_tokens=self.MAX_TOKENS, system=system,
-                messages=[{"role": "user", "content": user}],
+                model=self.model, max_tokens=self.MAX_TOKENS, system=system_blocks,
+                messages=[{"role": "user", "content": content}],
                 extra_body={"output_config": output_config} if output_config else None,
             ) as stream:
                 for _ in stream:
@@ -222,6 +237,8 @@ class AnthropicClient:
             + (usage.cache_read_input_tokens or 0),
             output_tokens=usage.output_tokens,
             error=error,
+            cache_read_tokens=usage.cache_read_input_tokens or 0,
+            cache_write_tokens=usage.cache_creation_input_tokens or 0,
         )
 
 

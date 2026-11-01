@@ -106,8 +106,11 @@ class Planner:
         if cfg.prompt == "v10":
             itinerary_schema = duration_schema(itinerary_schema)
         schema = verify_schema(itinerary_schema) if role == "verify" else itinerary_schema
+        # Cache the instance text only when later calls on this case will repeat it.
+        follow_ups = cfg.self_verify or cfg.checker == "retry" or cfg.improve_rounds > 0
         response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,
-                                    schema if cfg.structured else None)
+                                    schema if cfg.structured else None,
+                                    cache_prefix=prompts.render(instance, cfg.prompt) if follow_ups else None)
         obj, error = (None, f"Model call failed: {response.error}") if response.error \
             else parse_response(response.text, response.structured)
         raw = obj
