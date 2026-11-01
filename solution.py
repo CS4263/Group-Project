@@ -137,29 +137,73 @@ def build_csp_representation(data: dict) -> dict:
     plan, full = split_days(values)
     return all(day_end(day, d, d < len(plan) - 1 or full) != None for d, day in enumerate(plan))
 
+  # least time a POI costs a day: its visit plus its shortest legal leg in
+  min_in = {p: min((T[a][idx[p]] for a in range(len(nodes)) if a != idx[p] and T[a][idx[p]] <= max_leg), default=INF)
+            for p in pois}
+  weight = {p: pois[p]["duration"] + min_in[p] for p in pois}
+  # most time a fresh day can give visits: earliest open to latest close, plus
+  # the first leg (before the open), minus the rest block a day with 2+ visits
+  # needs; a day with one visit holds at most the largest one
+  largest = max(weight.values(), default=0)
+  fresh = []
+  for d in range(days):
+    open_here = [p for p in pois if pois[p]["hours"][d] != None]
+    if not open_here:
+      fresh.append(0)
+      continue
+    span = max(pois[p]["hours"][d]["close"] for p in open_here) - min(pois[p]["hours"][d]["open"] for p in open_here)
+    slack = max(min_in[p] for p in open_here)
+    fresh.append(max(span + slack - (rest or 0), largest))
+
   def no_poi_left(*values):
     # forward checking from the POIs' side: every unvisited POI must still
-    # have a day it can go on, today (if reachable before it closes) or later
-    # shortcut: checks each POI alone, add a time-left check if cases still time out
+    # have a day it can go on, today (if reachable before it closes) or later,
+    # and for every set S of remaining days, the POIs that can only go on days
+    # in S must fit in the time those days offer
     plan, full = split_days(values)
     if full:
       return True
     today = len(plan) - 1
-    cur = plan[-1][-1] if plan[-1] else hotel
-    end = day_end(plan[-1], today, False)
-    if end == None:
-      return True  # timing already rejects this prefix
-    placed = {p for day in plan for p in day}
+    day = plan[-1]
+    cur = day[-1] if day else hotel
+    end, rest_owed = 0, False
+    if day:
+      windows = day_windows(day, today, False)
+      if not windows:
+        return True  # timing already rejects this prefix
+      end = min(lo for _, lo, _ in windows)
+      rest_owed = rest != None and not any(taken for taken, _, _ in windows)
+    placed = {p for d in plan for p in d}
+    nb = days - today
+    need = [0] * (1 << nb)  # need[m]: time of the POIs whose possible days are exactly m (bit i = day today + i)
+    last_close = 0
     for p in pois:
       if p in placed:
         continue
       hours = pois[p]["hours"]
-      if any(hours[d] != None for d in range(today + 1, days)):
-        continue
+      m = sum(1 << (k - today) for k in range(today + 1, days) if hours[k] != None)
       h = hours[today]
       if h != None and max(end + T[idx[cur]][idx[p]], h["open"]) + pois[p]["duration"] <= h["close"]:
-        continue
-      return False
+        m |= 1
+        last_close = max(last_close, h["close"])
+      if not m:
+        return False
+      need[m] += weight[p]
+    # a started day only offers the time after its last visit, minus the rest block if still owed
+    caps = fresh[today:]
+    if day:
+      caps = [max(last_close - end - (rest if rest_owed else 0), 0)] + caps[1:]
+    for i in range(nb):  # sum over subsets: need[S] becomes the time of POIs that can only go on days in S
+      bit = 1 << i
+      for S in range(1 << nb):
+        if S & bit:
+          need[S] += need[S ^ bit]
+    cap = [0] * (1 << nb)
+    for S in range(1, 1 << nb):
+      low = S & -S
+      cap[S] = cap[S ^ low] + caps[low.bit_length() - 1]
+      if need[S] > cap[S]:
+        return False
     return True
 
   constraints = [{"scope": scope, "rel": all_different}]
