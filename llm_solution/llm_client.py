@@ -52,8 +52,7 @@ class ClaudeCLIClient:
         self.effort = effort  # low, medium, high, xhigh, max; None keeps the model default
         self.timeout_s = timeout_s
 
-    def call(self, system: str, user: str, json_schema: dict | None = None,
-             cache_prefix: str | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
         cmd = ["claude", "-p", "--model", self.model, "--output-format", "json",
                "--tools", "", "--setting-sources", "", "--strict-mcp-config",
                "--no-session-persistence", "--system-prompt", system]
@@ -118,8 +117,7 @@ class DeepSeekClient:
         self.timeout_s = timeout_s
         self.key = env_value("DEEPSEEK_API_TOKEN")
 
-    def call(self, system: str, user: str, json_schema: dict | None = None,
-             cache_prefix: str | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -172,8 +170,9 @@ class AnthropicClient:
 
     Prompt caching never changes what the model sees, only what the input costs.
     The system prompt is the same for every case, so it is cached for an hour.
-    cache_prefix is the instance text that later calls on the same case repeat
-    (review, retries); it is cached for five minutes, the cheaper write.
+    The instance text is not cached: the output schema is part of the cached
+    prefix, and the review uses a different schema from the plan, so it would
+    never read back what the plan call wrote.
     """
 
     MAX_TOKENS = 128000  # the model maximum, so long thinking is never cut off
@@ -184,8 +183,7 @@ class AnthropicClient:
         self.timeout_s = timeout_s
         self.client = anthropic.Anthropic(api_key=env_value("CLAUDE_API_TOKEN"))
 
-    def call(self, system: str, user: str, json_schema: dict | None = None,
-             cache_prefix: str | None = None) -> LLMResponse:
+    def call(self, system: str, user: str, json_schema: dict | None = None) -> LLMResponse:
         # The installed SDK predates the output_config parameter, so it goes through extra_body.
         output_config = {}
         if self.effort is not None:
@@ -193,15 +191,11 @@ class AnthropicClient:
         if json_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": json_schema}
         system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
-        content = [{"type": "text", "text": user}]
-        if cache_prefix and user.startswith(cache_prefix) and len(user) > len(cache_prefix):
-            content = [{"type": "text", "text": cache_prefix, "cache_control": {"type": "ephemeral"}},
-                       {"type": "text", "text": user[len(cache_prefix):]}]
         start = time.monotonic()
         try:
             with self.client.messages.stream(
                 model=self.model, max_tokens=self.MAX_TOKENS, system=system_blocks,
-                messages=[{"role": "user", "content": content}],
+                messages=[{"role": "user", "content": user}],
                 extra_body={"output_config": output_config} if output_config else None,
             ) as stream:
                 for _ in stream:

@@ -29,7 +29,7 @@ class FakeClient:
         self.texts = list(texts)
         self.prompts = []
 
-    def call(self, system, user, json_schema=None, cache_prefix=None):
+    def call(self, system, user, json_schema=None):
         self.prompts.append(user)
         return LLMResponse(self.texts.pop(0), None, "fake", 1.0, 10, 5)
 
@@ -128,7 +128,7 @@ def test_v2_and_v3_render_readable_instance():
 
 
 class FailingClient:
-    def call(self, system, user, json_schema=None, cache_prefix=None):
+    def call(self, system, user, json_schema=None):
         raise CallFailed("You've hit your monthly spend limit")
 
 

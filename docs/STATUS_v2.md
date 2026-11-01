@@ -245,7 +245,7 @@ What this shows:
 
 ### S8 Worked times per stop
 
-Built on the kept stack (Base + S1 + S2 + S4 + S7). Developed on branch `feat/s8-worked-times`.
+Built on the kept stack (Base + S1 + S2 + S4 + S7).
 
 - **Problem it targets.** Invalid plans from time arithmetic, the most common failure on these cases: a start before the traveller arrives (`case_007` in the S4 run), an arrival before opening (`case_005`, `case_020`), times that do not add up (`case_012`, `case_019`), and a visit given the wrong length (`case_007` in the kept stack run, 30 minutes instead of 60). That is 6 of the 8 invalid first plans across the three runs (Base, S4 stack, kept stack); the other two are missing POIs (`case_003`) and a visit ending after closing (`case_015`). Each value is computed in the model's hidden reasoning and only the result is written down, so a slip leaves no trace the review can follow.
 - **What it changes.** Prompt `v11`: `v6` with every stop written as `travel` (minutes of the leg into it, from the hotel, the previous stop or the rest), `arrive` (the departure before that leg plus `travel`), `start` (equal to `arrive`), `duration` (copied from the POI list) and `end` (`start` plus `duration`), and every day gaining `return_travel` before `return`. The schema requires the fields in that order, in plans and in the review's revised itinerary, so each number is written after the numbers it is added from. The worked example's answer carries the fields. This absorbs S6 (`v10`, the `duration` field), which was not concluded.
