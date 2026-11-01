@@ -106,6 +106,18 @@ def build_csp_representation(data: dict) -> dict:
       return [(base + (False,), 0, 0)]
     return [(base + (taken,), lo, hi) for taken, lo, hi in day_windows(day, d, False)]
 
+  def order_values(values, candidates):
+    """Candidates for the next position, the POI that can start earliest
+    first; END and POIs closed today keep their order at the back."""
+    plan, _ = split_days(values)
+    day, d = plan[-1], len(plan) - 1
+    cur = day[-1] if day else hotel
+    end = day_end(day, d, False) or 0
+    def start(v):
+      h = v != END and pois[v]["hours"][d]
+      return max(end + T[idx[cur]][idx[v]], h["open"]) if h else INF
+    return sorted(candidates, key=start)
+
   def all_different(*values):
     # with n + days - 1 positions, this means every POI exactly once
     visited = set()
@@ -226,6 +238,7 @@ def build_csp_representation(data: dict) -> dict:
     "constraints": constraints,
     "split_days": split_days,
     "states": states,
+    "order_values": order_values,
     "getAnswer": getAnswer
   }
 
@@ -239,6 +252,7 @@ def search(problem: dict):
   domain = {}
   constraints = problem["constraints"]
   states = problem["states"]
+  order_values = problem["order_values"]
   dead = {}  # state key -> end ranges already shown to fail
   currGroups = {}
   currSections = {}
@@ -297,11 +311,12 @@ def search(problem: dict):
       return assignment
     # a partial plan fails exactly when all its states fail, and a state whose
     # end range sits inside one that failed under the same key fails too
-    here = states([assignment.get(v) for v in variables])
+    values = [assignment.get(v) for v in variables]
+    here = states(values)
     if all(any(a <= lo and hi <= b for a, b in dead.get(k, ())) for k, lo, hi in here):
       return None
     var = select_unassigned_variables(assignment)
-    for value in domain[var]:
+    for value in order_values(values, domain[var]):
       if is_consistent(var, value, assignment):
         assignment[var] = value
         saved = {}
