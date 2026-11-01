@@ -151,34 +151,34 @@ The LLM time follows window slack W, not size. Spearman correlation of first cal
 
 The comparison is not like for like: different machines, the CSP on 1 core at about 10 solves at once, CP-SAT on 8 workers, and the LLM time includes CLI startup.
 
-Seconds per case (W from `widths.json`; "inv" marks an invalid plan):
+Seconds per case (W from `widths.json`). Base + S1 is the first call of the S4 run, so it shows only whether that plan was valid; its time is the first number in the next column. The S4 and S7 columns come from two separate runs. "inv" marks an invalid plan, "fixed" a plan the review fixed, "no answer" a plan S7 withheld:
 
-| Case | Size, class | W | Base | Kept: first call | Kept: plan + review | CSP | CP-SAT |
-|---|---|---:|---:|---|---:|---:|---:|
-| 001 | 5x9 a | 56 | 563 | valid | 562 + 17 | 110.8 | 0.2 |
-| 002 | 5x9 b | 61 | 415 | valid | 344 + 14 | 65.9 | 0.2 |
-| 003 | 5x9 c | 61 | 375 | inv | 631 + 28 (inv) | 50.6 | 0.2 |
-| 004 | 5x9 d | 59 | 202 | valid | 181 + 15 | 73.9 | 0.7 |
-| 005 | 6x8 a | 82 | 57 (inv) | valid | 82 + 18 | 176.7 | 1.5 |
-| 006 | 6x8 b | 102 | 125 | valid | 65 + 16 | 138.7 | 2.3 |
-| 007 | 6x8 c | 106 | 104 | inv | 83 + 18 (fixed) | 160.9 | 1.4 |
-| 008 | 6x8 d | 109 | 163 | valid | 80 + 16 | 107.9 | 9.2 |
-| 009 | 5x10 a | 108 | 71 | valid | 81 + 16 | 187.8 | 3.5 |
-| 010 | 5x10 b | 88 | 477 | valid | 125 + 18 | 186.4 | 1.3 |
-| 011 | 5x10 c | 108 | 161 | valid | 281 + 15 | 177.7 | 1.6 |
-| 012 | 5x10 d | 132 | 96 (inv) | valid | 60 + 20 | 171.6 | 31.9 |
-| 013 | 6x9 a | 78 | 315 | valid | 389 + 16 | 234.5 | 1.3 |
-| 014 | 6x9 b | 105 | 76 | valid | 113 + 18 | 257.5 | 2.0 |
-| 015 | 6x9 c | 72 | 294 | inv | 485 + 17 (inv) | 242.1 | 0.4 |
-| 016 | 6x9 d | 112 | 267 | valid | 89 + 21 | 237.4 | 5.9 |
-| 017 | 5x11 a | 187 | 191 | valid | 67 + 16 | 294.4 | 202.7 |
-| 018 | 5x11 b | 187 | 78 | valid | 62 + 19 | 519.6 | 61.1 |
-| 019 | 5x11 c | 184 | 55 (inv) | valid | 57 + 16 | 241.7 | 31.7 |
-| 020 | 5x11 d | 162 | 67 | inv | 56 + 22 (fixed) | 670.4 | 88.0 |
-| 021 | 7x8 a | 108 | 129 | valid | 132 + 17 | 632.1 | 3.3 |
-| 022 | 7x8 b | 108 | 155 | valid | 321 + 20 | 650.1 | 5.9 |
-| 023 | 7x8 c | 124 | 298 | valid | 214 + 17 | 456.0 | 5.4 |
-| 024 | 7x8 d | 120 | 322 | valid | 168 + 23 | 872.8 | 27.1 |
+| Case | Size, class | W | Base | Base + S1 | Base + S1 + S2 + S4: plan + review | Base + S1 + S2 + S4 + S7: plan + review (+ recheck) | CSP | CP-SAT |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| 001 | 5x9 a | 56 | 563 | valid | 562 + 17 | 260 + 14 | 110.8 | 0.2 |
+| 002 | 5x9 b | 61 | 415 | valid | 344 + 14 | 293 + 15 | 65.9 | 0.2 |
+| 003 | 5x9 c | 61 | 375 | inv | 631 + 28 (inv) | 368 + 17 | 50.6 | 0.2 |
+| 004 | 5x9 d | 59 | 202 | valid | 181 + 15 | 316 + 15 | 73.9 | 0.7 |
+| 005 | 6x8 a | 82 | 57 (inv) | valid | 82 + 18 | 75 + 15 | 176.7 | 1.5 |
+| 006 | 6x8 b | 102 | 125 | valid | 65 + 16 | 82 + 16 | 138.7 | 2.3 |
+| 007 | 6x8 c | 106 | 104 | inv | 83 + 18 (fixed) | 62 + 18 (inv) | 160.9 | 1.4 |
+| 008 | 6x8 d | 109 | 163 | valid | 80 + 16 | 76 + 18 | 107.9 | 9.2 |
+| 009 | 5x10 a | 108 | 71 | valid | 81 + 16 | 155 + 19 | 187.8 | 3.5 |
+| 010 | 5x10 b | 88 | 477 | valid | 125 + 18 | 156 + 16 | 186.4 | 1.3 |
+| 011 | 5x10 c | 108 | 161 | valid | 281 + 15 | 107 + 18 | 177.7 | 1.6 |
+| 012 | 5x10 d | 132 | 96 (inv) | valid | 60 + 20 | 125 + 16 | 171.6 | 31.9 |
+| 013 | 6x9 a | 78 | 315 | valid | 389 + 16 | 326 + 16 | 234.5 | 1.3 |
+| 014 | 6x9 b | 105 | 76 | valid | 113 + 18 | 74 + 16 | 257.5 | 2.0 |
+| 015 | 6x9 c | 72 | 294 | inv | 485 + 17 (inv) | 149 + 19 | 242.1 | 0.4 |
+| 016 | 6x9 d | 112 | 267 | valid | 89 + 21 | 182 + 18 | 237.4 | 5.9 |
+| 017 | 5x11 a | 187 | 191 | valid | 67 + 16 | 64 + 16 | 294.4 | 202.7 |
+| 018 | 5x11 b | 187 | 78 | valid | 62 + 19 | 48 + 20 | 519.6 | 61.1 |
+| 019 | 5x11 c | 184 | 55 (inv) | valid | 57 + 16 | 43 + 17 | 241.7 | 31.7 |
+| 020 | 5x11 d | 162 | 67 | inv | 56 + 22 (fixed) | 54 + 17 | 670.4 | 88.0 |
+| 021 | 7x8 a | 108 | 129 | valid | 132 + 17 | 151 + 23 + 21 (no answer) | 632.1 | 3.3 |
+| 022 | 7x8 b | 108 | 155 | valid | 321 + 20 | 379 + 17 | 650.1 | 5.9 |
+| 023 | 7x8 c | 124 | 298 | valid | 214 + 17 | 82 + 18 | 456.0 | 5.4 |
+| 024 | 7x8 d | 120 | 322 | valid | 168 + 23 | 390 + 20 | 872.8 | 27.1 |
 
 ### What each safeguard did on these cases
 
