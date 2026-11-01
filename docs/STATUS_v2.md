@@ -196,6 +196,37 @@ Seconds per case (W from `widths.json`; "inv" marks an invalid plan):
 - **How it is measured.** Within one run: every call is recorded, so the answer S4 alone would have returned (the first review's revision) and the answer after S7 are both scored on the same case. S7 can turn an invalid answer into an abstention (the aim), or a valid answer into an abstention when the second review wrongly says "incorrect" (the cost).
 - **Code.** `recheck_flagged` in `llm_solution/workflow.py`. Run with `--config schema_proof_verify_recheck --prompt v6`.
 
+### S7 results
+
+1 run on the clustered cases, same model, effort, prompt and CLI client as the S4 run. The run stopped once at `case_022` on the subscription spend limit and was resumed; no case was lost or rerun.
+
+| | S4 run | S7 run |
+|---|---:|---:|
+| First call valid (Base + S1) | 20 of 24 | 23 of 24 |
+| Answer S4 alone gives (first review's revision) valid | 22 of 24 | 22 of 24 |
+| Final: valid | 22 | 22 |
+| Final: invalid plan returned as an answer | 2 | 1 |
+| Final: no answer, flagged by the LLM's own review | | 1 |
+| Reviews that said "incorrect" | 3 | 1 |
+| Median time, all cases | 137 s | 155 s |
+| Range | 73 to 659 s | 60 to 410 s |
+| Total time | 1.43 h | 1.24 h |
+| Input / output tokens | 1,063k / 741k | 1,113k / 629k |
+| Cost at API prices | $9.54 | $8.51 |
+| Valid plans faster than the CSP median | 17 of 22 | 17 of 22 |
+| Valid plans faster than CP-SAT | 2 (`case_017`, `case_020`) | 2 (`case_017`, `case_020`) |
+
+Within the S7 run, S7 changed one answer:
+
+- **`case_021`.** The first plan was valid. The S4 review called it incorrect and "fixed" it into an invalid plan (P44 starts at 603, the traveller arrives at 607). The S7 recheck also said incorrect, so the run returned no answer instead of that invalid plan. S7 did what it is for: an invalid answer became a visible abstention. The valid first plan was lost by S4, not by S7.
+- **Not reached by S7.** `case_007`: the review called a plan correct that gives P45 30 minutes instead of 60, so S7 never triggered. This is the review missing an error, which S7 cannot see; it is the target of a factored review (S9).
+
+What this shows:
+
+1. **S7 works as designed and costs almost nothing.** It ran one extra call (21 s) on the one flagged case and removed one invalid answer. Invalid plans returned as answers fell from 2 (what S4 alone gives in this run) to 1.
+2. **The S4 review is weaker than the first run suggested.** In this run it fixed nothing, broke one valid plan (`case_021`) and missed one error (`case_007`). Across both runs: 2 fixed, 1 broken, 2 missed (`case_015`, `case_007`), and 1 false alarm on a valid plan. Whole-plan self review both misses errors and damages correct plans, as reported by Huang et al. (2023) and Stechly et al. (2024).
+3. **Run to run noise is large.** The first call is identical in both runs (same prompt `v6`), yet it was valid on 20 of 24 in one and 23 of 24 in the other. Differences of 1 to 3 cases between runs are not evidence for or against a prompt change.
+
 ## Files
 
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
