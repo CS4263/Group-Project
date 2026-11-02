@@ -185,3 +185,68 @@ def test_return_after_midnight():
 @pytest.mark.parametrize("bad", [None, [], "plan", {"status": "plan", "days": [{"stops": "x"}, {}]}])
 def test_malformed(bad):
     assert not check(INSTANCE, bad).valid
+
+
+@pytest.mark.parametrize("field", ["depart", "return", "rest"])
+def test_missing_day_fields_are_invalid(field):
+    plan = copy.deepcopy(VALID)
+    del plan["days"][1][field]
+    assert "format" in codes(check(INSTANCE, plan))
+
+
+def with_empty_day():
+    instance, plan = copy.deepcopy(INSTANCE), copy.deepcopy(VALID)
+    instance["meta"]["days"] += 1
+    for poi in instance["pois"]:
+        poi["hours"].append(None)
+    plan["days"].append({"stops": [], "rest": None, "depart": None, "return": None})
+    return instance, plan
+
+
+@pytest.mark.parametrize("depart,returned", [(None, None), (0, 0), (0, 1440)])
+def test_empty_day_valid_times(depart, returned):
+    instance, plan = with_empty_day()
+    plan["days"][-1].update(depart=depart, **{"return": returned})
+    assert check(instance, plan).valid
+
+
+@pytest.mark.parametrize("field,value", [("depart", -1), ("return", 1441), ("depart", True), ("return", "noon")])
+def test_empty_day_rejects_invalid_times(field, value):
+    instance, plan = with_empty_day()
+    plan["days"][-1][field] = value
+    assert not check(instance, plan).valid
+
+
+def test_empty_day_rejects_return_before_departure():
+    instance, plan = with_empty_day()
+    plan["days"][-1].update(depart=600, **{"return": 500})
+    assert not check(instance, plan).valid
+
+
+def test_exact_window_and_leg_boundaries_are_valid():
+    instance = copy.deepcopy(INSTANCE)
+    for d, day in enumerate(VALID["days"]):
+        for stop in day["stops"]:
+            poi = next(p for p in instance["pois"] if p["id"] == stop["poi"])
+            poi["hours"][d] = {"open": stop["start"], "close": stop["end"]}
+    instance["constraints"]["max_leg_travel"] = 35
+    assert check(instance, VALID).valid
+
+
+def test_asymmetric_return_leg_is_checked_in_correct_direction():
+    instance = copy.deepcopy(INSTANCE)
+    instance["travel"]["minutes"][3][0] = 26
+    assert "time_mismatch" in codes(check(instance, VALID))
+    plan = copy.deepcopy(VALID)
+    plan["days"][1]["return"] += 1
+    assert check(instance, plan).valid
+
+
+@pytest.mark.parametrize("offset", [-1, 1])
+def test_rest_duration_can_exceed_minimum_but_cannot_be_shorter(offset):
+    plan = copy.deepcopy(VALID)
+    plan["days"][0]["rest"]["end"] += offset
+    plan["days"][0]["stops"][1]["start"] += offset
+    plan["days"][0]["stops"][1]["end"] += offset
+    plan["days"][0]["return"] += offset
+    assert check(INSTANCE, plan).valid == (offset > 0)
