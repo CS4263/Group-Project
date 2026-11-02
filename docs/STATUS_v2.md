@@ -316,63 +316,7 @@ Through the Claude API (`--client api`), same model and effort, 1 call per step.
 
 ## Trade-off: Solution A against Solution B
 
-Clustered cases only (`case_001` to `case_024`), 1 run per LLM setup. Solution A is the CSP solver (1 core, median of 3 runs), which always returns a valid plan. Solution B is the LLM; its reference is the kept stack (Base + S1 + S2 + S4 + S7), with Base and the S4 stack shown to give a sense of how much one run can vary. CP-SAT is context, not Solution A. The numbers come from `docs/timing/llm/clustered.csv`.
-
-### Correctness
-
-| | Valid | Invalid plan returned as an answer | No answer | Guarantee |
-|---|---:|---:|---:|---|
-| Solution A, CSP | 24 | 0 | 0 | Every plan valid, by construction |
-| Solution B, Base | 21 | 3 | 0 | None |
-| Solution B, S4 stack | 22 | 2 | 0 | None |
-| Solution B, kept stack | 22 | 1 | 1 | None |
-
-An invalid LLM plan looks exactly like a valid one: nothing in Solution B tells the user which answer to distrust. The safeguards lowered invalid answers from 3 to 1 across these runs, partly by turning one into a visible no answer (S7), but with 1 run per setup the trend is not yet separable from noise.
-
-### Speed, by window slack
-
-| Window slack W | Cases | Solution B median | Solution A median | B faster than A, valid plans | CP-SAT median |
-|---|---:|---:|---:|---:|---:|
-| Under 80 (tight) | 6 | 320 s | 92 s | 1 of 6 | 0.3 s |
-| 80 to 130 | 13 | 125 s | 188 s | 11 of 11 | 3.3 s |
-| 130 and over (wide) | 5 | 71 s | 294 s | 5 of 5 | 61.1 s |
-| All | 24 | 155 s | 211 s | 17 of 22 | 2.8 s |
-
-Solution A's time follows size (Spearman +0.96 with total POIs); Solution B's follows window slack (-0.53 for time, -0.61 for first call output tokens), see the two figures above. The crossover is near W = 80: below it the CSP is faster, above it the LLM is.
-
-### Time saved against answers that cannot be trusted
-
-The tension in one measure: how much time Solution B saves over Solution A, and what it costs in answers that are wrong or missing. Totals per band, kept stack:
-
-| Window slack W | Solution A total | Solution B total | Time saved by B | Invalid answers | No answers |
-|---|---:|---:|---:|---:|---:|
-| Under 80 | 778 s | 1,809 s | lost 17.2 min | 0 | 0 |
-| 80 to 130 | 4,242 s | 2,225 s | 33.6 min | 1 | 1 |
-| 130 and over | 1,898 s | 421 s | 24.6 min | 0 | 0 |
-| All | 6,917 s | 4,455 s | 41.0 min | 1 | 1 |
-
-- **Tight windows: no case for Solution B.** It is slower and gives no correctness in return. Solution A is preferable on every count.
-- **Middle band: the real trade-off.** Solution B saves about half an hour over 13 cases, at the price of 2 answers the user cannot rely on (1 invalid, 1 withheld), about 1 in 6.5 cases.
-- **Wide windows: Solution B's strongest ground.** It is 4.5 times faster in total and the kept stack returned no invalid plan here, but Base returned 2 invalid plans in this band (`case_012`, `case_019`), so the clean result may be luck of one run.
-
-Per valid plan, Solution B took 203 s and cost about $0.39 at API prices; Solution A needs one CPU core and no per call fee.
-
-### Predictability
-
-- **Solution A.** The same instance gives the same plan. Its time depends on machine load: the same instances took up to 2.4 times longer at 15 solves at once than at 10.
-- **Solution B.** The same case can take 2 to 3 times as many output tokens from one run to the next (the bars in the token figure), and the first call, identical in the S4 stack and kept stack runs, was valid in one run and invalid in the other on 3 of 24 cases (`case_003`, `case_015`, `case_020`). A user cannot predict either the wait or the outcome for a given case.
-
-### Context: CP-SAT
-
-CP-SAT, with 8 workers, beat Solution B on 22 of 24 cases (all but `case_017` and `case_020`) and was faster than the CSP on all 24. The trade-off above is therefore between the LLM and the course's backtracking search, not between the LLM and the best classical tool.
-
-### Not yet covered
-
-1. **Impossible cases.** Solution A can prove that a case has no valid itinerary; Solution B can only claim it. This half of "absolute correctness" cannot be measured until the case set has impossible cases.
-2. **Corner and uniform.** All numbers here are from 24 clustered cases.
-3. **Same machine.** Solution A was timed on a WSL laptop with about 10 solves at once, Solution B on a Mac through the CLI.
-4. **Run to run noise.** The repeat runs, planned after all safeguard runs, will give confidence intervals and the share of cases valid in every run.
-5. **Slack as the cause.** W rises with size in this set (Spearman +0.70); a sweep of W on fixed instances would show whether slack itself drives Solution B's time.
+The trade-off between the CSP solver and the LLM, on correctness, speed, cost and predictability, is in [TRADEOFF.md](TRADEOFF.md).
 
 ## Files
 
