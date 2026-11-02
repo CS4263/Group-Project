@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from . import prompts
 from .checker import check
 from .parser import parse_response
-from .schemas import (CODE_TIMES_ITINERARY_SCHEMA, ITINERARY_SCHEMA, duration_schema, planner_view, proof_schema,
-                      verify_schema, worked_schema)
+from .schemas import (CODE_TIMES_ITINERARY_SCHEMA, DURATION_CHECK_SCHEMA, ITINERARY_SCHEMA, duration_schema, planner_view,
+                      proof_schema, verify_schema, worked_schema)
 from .timing import expand
 
 MAX_ROUNDS = 5  # cap on checker feedback retries, and on self-verification rounds
@@ -28,6 +28,7 @@ class Config:
     proof_retry: bool = False    # an infeasibility claim the LLM itself marks unproven gets one more call (needs v6 to v11)
     verify_rounds: int = MAX_ROUNDS  # cap on self verification rounds
     recheck_flagged: bool = False  # S7: a plan the review calls incorrect is reviewed again; still incorrect means no answer
+    duration_check: bool = False  # S9: the LLM checks each visit's length against the POI list, then fixes what it flags
 
 
 CONFIGS = {
@@ -45,6 +46,8 @@ CONFIGS = {
     "schema_proof_verify": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1),
     "schema_proof_verify_recheck": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1,
                                           recheck_flagged=True),
+    "schema_proof_verify_recheck_durations": Config(structured=True, proof_retry=True, self_verify=True,
+                                                    verify_rounds=1, recheck_flagged=True, duration_check=True),
 }
 
 
@@ -113,6 +116,8 @@ class Planner:
             itinerary_schema = worked_schema(itinerary_schema)
         reviews = role in ("verify", "recheck")
         schema = verify_schema(itinerary_schema) if reviews else itinerary_schema
+        if role == "duration_check":
+            schema = DURATION_CHECK_SCHEMA
         response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,
                                     schema if cfg.structured else None)
         obj, error = (None, f"Model call failed: {response.error}") if response.error \
@@ -126,6 +131,8 @@ class Planner:
             else:
                 obj, error = expand(instance, obj)
         version = self.prompt_version + (f"+{prompts.IMPROVE_VERSION}" if role == "improve" else "")
+        if role in ("duration_check", "duration_fix"):
+            version += f"+{prompts.DURATION_CHECK_VERSION}"
         attempts.append({"role": role, "sample": sample, "prompt_version": version,
                          "response": response.to_dict(), "raw": raw, "parsed": obj, "parse_error": error})
         return obj, error, response.text
@@ -166,6 +173,9 @@ class Planner:
                 attempts[-1]["flagged"] = True
                 obj = None
 
+        if self.config.duration_check and is_plan(obj):
+            obj = self.check_durations(instance, attempts, sample, obj)
+
         if self.config.checker == "retry":
             for _ in range(MAX_ROUNDS):
                 if is_infeasible_claim(obj):
@@ -195,6 +205,20 @@ class Planner:
                 if verdict.valid and verdict.travel < best.travel:
                     obj, best = candidate, verdict
         return obj, attempts
+
+    def check_durations(self, instance: dict, attempts: list[dict], sample: int, plan: dict) -> dict:
+        """S9: decided by the LLM's own per visit check, never by the checker. A visit the LLM marks as
+        not matching sends the plan back for one fix; anything but a plan from that call keeps the plan."""
+        structured = self.config.structured
+        found, _, _ = self.ask(instance, attempts, "duration_check", sample,
+                               prompts.duration_check_prompt(instance, plan, structured))
+        visits = found.get("visits") if isinstance(found, dict) else None
+        mismatched = [v for v in visits or [] if isinstance(v, dict) and v.get("match") is False]
+        if not mismatched:
+            return plan
+        fixed, _, _ = self.ask(instance, attempts, "duration_fix", sample,
+                               prompts.duration_fix_prompt(instance, self.config.prompt, plan, mismatched, structured))
+        return fixed if is_plan(fixed) else plan
 
     def run(self, instance: dict) -> WorkflowResult:
         start = time.monotonic()

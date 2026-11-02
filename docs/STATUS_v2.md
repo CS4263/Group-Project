@@ -286,6 +286,34 @@ What this shows:
 4. **It costs more, most of all where Solution B is strongest.** Output tokens rose 19%, cost 17% and total time 12%. The review call is 10 s slower, since it reads and rewrites the extra fields. On wide windows (W 130 and over) the first call's median output tokens rose from 8.0k to 13.7k and the median time from 71 to 121 s, so the band where the LLM beats the CSP by the most loses part of that lead, and `case_020` is no longer faster than CP-SAT.
 5. **The better final count is noise.** 23 valid against 22, and no abstention, come from the review calling every plan correct: S4 broke nothing this time and S7 had nothing to do. `case_021`, which the S4 review broke in the kept stack run, was simply left alone here. With 1 to 3 cases moving between identical runs, one case is not evidence for S8.
 
+### S9 Factored duration check
+
+Built on the kept stack (Base + S1 + S2 + S4 + S7), prompt `v6`.
+
+- **Problem it targets.** A visit given the wrong length, which the whole plan review misses: `case_007` in the kept stack run (P45, 30 minutes instead of 60) and `case_010` in the S8 run (P16, the same swap). The review called both plans correct. On `case_010` the slip sits in a run of 30 minute POIs on Day 4 (P27, P16, P21, P24, P2), and P16 is the only 60 minute one among them.
+- **Trigger.** Every plan that comes out of the kept stack.
+- **What it does.** One narrow call, after Chain-of-Verification (Dhuliawala et al. 2023). The LLM gets only the POI durations and the plan's visits, listed in the order of the POI list rather than the day's sequence, so each visit lines up with its POI. For each visit it copies the listed duration, then writes end minus start, then says whether the two match; the schema fixes that order. If it marks any visit as not matching, one more call gets the full instance, the plan and the LLM's own mismatch lines, and returns a corrected itinerary, which becomes the answer. A reply that is not a plan keeps the earlier plan.
+- **What it reads.** The instance and the LLM's own output only. Code lists the plan's visits and writes the mismatch lines from the LLM's own lookup; it never compares a duration itself.
+- **Cost.** One call on every plan (about 9 s, 3.5k input and 1.5k output tokens, about $0.02), plus one fix call on flagged plans.
+- **How it is measured.** First by replay: the S9 calls alone, on the exact plans earlier runs returned, since rerunning a case makes a new plan that may not repeat the slip. Then a full clustered run against the kept stack, which must also count false alarms (a valid plan flagged and sent to a fix call).
+- **Code.** `duration_check_prompt` and `duration_fix_prompt` in `llm_solution/prompts.py`, `DURATION_CHECK_SCHEMA` in `llm_solution/schemas.py`, `check_durations` in `llm_solution/workflow.py`. Replay with `scripts/replay_duration_check.py`. Run with `--config schema_proof_verify_recheck_durations --prompt v6`.
+- **Status.** Promising, not decided. The replay fixed both failed plans and raised no false alarm on the control; the full run is still to come.
+
+### S9 replay
+
+Through the Claude API (`--client api`), same model and effort, 1 call per step. The S8 plan was cut to the `v6` fields first, so it reads as a `v6` plan with the same slip.
+
+| Plan replayed | Plan | Flagged | Check call | Fix call | Answer |
+|---|---|---|---:|---:|---|
+| `case_010`, S8 run | invalid: P16 runs 30 minutes, the POI list gives 60 | P16 | 9.8 s, 1.5k output tokens | 39 s, 4.9k | valid |
+| `case_007`, kept stack run | invalid: P45 runs 30 minutes, the POI list gives 60 | P45 | 7.5 s, 1.5k | 88 s, 12.2k | valid |
+| `case_010`, kept stack run (control) | valid | nothing | 9.0 s, 1.5k | none | valid |
+
+1. **The narrow check finds what the whole plan review missed.** All 148 lookups were correct, and in each failed plan exactly the wrong visit was flagged.
+2. **The fix call is the costly part** (39 to 88 s), but it runs only on flagged plans. In the kept stack and S8 runs that would be 2 of 48 answers, if the check flags nothing else.
+3. **No false alarm on the one valid plan tried.** One control is not a false alarm rate; the full run gives it.
+4. **API times are a little lower than CLI times**, since the API has no CLI startup.
+
 ## Trade-off: Solution A against Solution B
 
 Clustered cases only (`case_001` to `case_024`), 1 run per LLM setup. Solution A is the CSP solver (1 core, median of 3 runs), which always returns a valid plan. Solution B is the LLM; its reference is the kept stack (Base + S1 + S2 + S4 + S7), with Base and the S4 stack shown to give a sense of how much one run can vary. CP-SAT is context, not Solution A. The numbers come from `docs/timing/llm/clustered.csv`.

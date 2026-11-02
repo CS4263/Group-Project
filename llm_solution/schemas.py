@@ -174,3 +174,21 @@ def verify_schema(itinerary_schema: dict) -> dict:
         "required": ["verdict", "issues", "revised"],
         "additionalProperties": False,
     }
+
+
+DURATION_CHECK_SCHEMA = {
+    # S9: the lookup comes before the visit length, so the duration is copied from the POI list
+    # before the visit's own times are worked out.
+    "type": "object",
+    "properties": {
+        "visits": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"poi": {"type": "string"}, "listed_duration": {"type": "integer"},
+                           "visit_length": {"type": "integer"}, "match": {"type": "boolean"}},
+            "required": ["poi", "listed_duration", "visit_length", "match"],
+            "additionalProperties": False,
+        }},
+    },
+    "required": ["visits"],
+    "additionalProperties": False,
+}

@@ -360,6 +360,49 @@ def improve_prompt(instance: dict, version: str, plan: dict, travel: int, struct
             f"so an attempt that turns out longer costs nothing. {answer_tail(structured)}")
 
 
+DURATION_CHECK_VERSION = "duration_check_v1"
+
+
+def plan_visits(plan: dict) -> dict:
+    """Each visit of the LLM's own plan by POI: (day number, start, end)."""
+    return {s["poi"]: (d, s["start"], s["end"]) for d, day in enumerate(plan["days"], 1) for s in day["stops"]}
+
+
+def duration_check_prompt(instance: dict, plan: dict, structured: bool) -> str:
+    """S9: one narrow question per visit, with the visits in the order of the POI list, so each
+    visit's row lines up with its POI's duration instead of following the day's sequence."""
+    order = [p["id"] for p in instance["pois"]]
+    visits = plan_visits(plan)
+    durations = "\n".join(f"{p['id']} {p['duration']}" for p in instance["pois"])
+    rows = "\n".join(f"{poi}: Day {visits[poi][0]}, {visits[poi][1]} to {visits[poi][2]}"
+                     for poi in sorted(visits, key=lambda p: order.index(p) if p in order else len(order)))
+    tail = ("Return the JSON object." if structured
+            else "End your answer with the JSON object in a ```json code block.")
+    return ("POI durations in minutes, from the POI list:\n" + durations + "\n\n"
+            "Visits in a proposed itinerary, in the same POI order (start to end):\n" + rows + "\n\n"
+            "Check the length of every visit, in this order. Copy the POI's duration from the list above into "
+            "listed_duration. Take it from the list, never from the visit's times. Then write end minus start "
+            "into visit_length, and set match to whether the two are equal.\n\n"
+            'Output format: {"visits": [{"poi": "P2", "listed_duration": int, "visit_length": int, '
+            '"match": true or false}, ...]}, one entry per visit.\n\n' + tail)
+
+
+def duration_fix_prompt(instance: dict, version: str, plan: dict, mismatched: list[dict], structured: bool) -> str:
+    """S9: the plan back to the LLM with the visits its own check found too long or too short.
+    Each line quotes the LLM's own lookup, never the instance."""
+    visits = plan_visits(plan)
+    listed = "\n".join(
+        f"- {v['poi']} (Day {visits[v['poi']][0]}): the POI list gives {v['listed_duration']} minutes, but the visit "
+        f"runs {visits[v['poi']][1]} to {visits[v['poi']][2]} ({visits[v['poi']][2] - visits[v['poi']][1]} minutes)."
+        for v in mismatched if v.get("poi") in visits)
+    return (f"{render(instance, version)}\n\n"
+            f"Your itinerary was:\n{json.dumps(plan)}\n\n"
+            f"Your own check of the visit lengths found these visits that do not last the POI's duration:\n{listed}\n\n"
+            "Produce a corrected, complete itinerary in which every visit lasts exactly its POI's duration. "
+            "Changing a visit shifts the times after it, so recompute every later arrival, start, end, rest and "
+            f"return on that day, and keep every other rule. {answer_tail(structured)}")
+
+
 VERIFY_FORMAT = """\
 Output format: a single JSON object.
 {

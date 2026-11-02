@@ -55,6 +55,7 @@ To claim no plan exists, the LLM returns `"status": "infeasible"` with a `reason
 | `schema_proof` | yes | off | no | 1, plus one more call after an unproven infeasibility claim |
 | `schema_proof_verify` | yes | off | 1 round, plans only | 1, plus the `schema_proof` retry |
 | `schema_proof_verify_recheck` | yes | off | 1 round, plus a second review when the first says incorrect | 1, plus the `schema_proof` retry |
+| `schema_proof_verify_recheck_durations` | yes | off | as `schema_proof_verify_recheck`, plus a check of every visit's length and one fix call when it flags | 1, plus the `schema_proof` retry |
 
 The checker exists to score results. The constraint satisfaction results in `docs/STATUS_v0.md` use `schema`, so the checker plays no part in producing them. The configurations that put the checker in the loop (`checker_reject`, `checker_retry`, `schema_retry`, `schema_retry_consistency`, `all`, `schema_retry_improve`) remain in the code from the earlier optimisation work.
 
@@ -66,6 +67,7 @@ Safeguard semantics:
 - **Proof retry** (`schema_proof`, needs `--prompt v6` to `v11`) reads only the LLM's own `proof_kind` and `proven` fields. When the LLM claims infeasibility without marking it proven, one more call shows it its reason and asks for a complete itinerary; whatever that call returns is the answer. The checker plays no part.
 - **Self verification** sends the LLM its own itinerary and asks it to recompute every time and check every rule, returning a verdict and a revised itinerary, which replaces the original. In `schema_proof_verify` it runs once, only on plans, after the proof retry.
 - **Recheck of flagged plans** (`schema_proof_verify_recheck`, S7) acts only when the review's own verdict is "incorrect". A second review checks the revised itinerary; if that review also says "incorrect", or the first review gave no revision, the run returns no answer (`flagged_by_review`) instead of a plan the LLM itself rejected. Only the LLM's verdicts decide; the checker plays no part.
+- **Duration check** (`schema_proof_verify_recheck_durations`, S9) asks one narrow question per visit: the LLM copies each POI's duration from a durations list, then writes the visit's end minus start, and says whether they match. The visits are listed in the order of the POI list, not the day's sequence. If the LLM marks any visit as not matching, one more call gets the plan with the LLM's own mismatch lines and returns a corrected itinerary. Code never compares a duration itself. `scripts/replay_duration_check.py` runs only these calls on a plan saved by an earlier run.
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 
@@ -113,6 +115,7 @@ python3 -m llm_solution.evaluate --config schema --prompt v5 --model claude-sonn
 python3 -m llm_solution.evaluate --config schema_proof --prompt v6 --model claude-sonnet-5-5 --effort low --cases 40-59
 python3 -m llm_solution.evaluate --config schema_proof_verify --prompt v6 --model claude-sonnet-5-5 --effort low --cases 1-59  # the S4 stack, Base + S1 + S2 + S4
 python3 -m llm_solution.evaluate --config schema_proof_verify_recheck --prompt v6 --model claude-sonnet-5-5 --effort low --cases 1-72  # the kept stack, Base + S1 + S2 + S4 + S7
+python3 -m llm_solution.evaluate --config schema_proof_verify_recheck_durations --prompt v6 --model claude-sonnet-5-5 --effort low --cases 1-24  # the kept stack plus S9
 ```
 
 `--impossible` runs the 16 `impossible_NNN` cases in place of `case_NNN`. Their ids name them as impossible, but `id` is never shown to the planner. A correct claim scores `correct_infeasible`; any returned plan is invalid by construction.
