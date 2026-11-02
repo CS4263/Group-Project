@@ -331,3 +331,4 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
 - LLM results cover the clustered cases only; corner and uniform are being run with the kept stack.
+- S9 has been measured by replay on 3 saved plans only; its full clustered run against the kept stack is still to come.
