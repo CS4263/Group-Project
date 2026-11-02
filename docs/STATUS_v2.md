@@ -91,6 +91,8 @@ Under 60 s: `case_003` (50.6 s), `case_028` (57.0 s), `case_062` (45.5 s).
 
 ## Timing: CP-SAT
 
+CP-SAT is planned to be adapted for use as our checker, not as Solution A. Solution A remains the CSP backtracking solver. The timings below record the existing CP-SAT experiment; CP-SAT comparisons have been removed from [TRADEOFF.md](TRADEOFF.md).
+
 `pilot_v6/cpsat.py` from the experiment folder, outside this repo: feasibility, no objective, no hint. 8 workers, limit 1200 s, 1 run, seed 0, 2 solves at once. 71 of 72 found a valid plan. `case_068` timed out (CSP 189.6 s).
 
 The median CSP time / CP-SAT time on solved cases is 55 x, but this is not like for like: CP-SAT has 8 workers and the CSP solver 1 core. CP-SAT is slower than the CSP solver on `case_064` (248.8 s against 129.1 s) and `case_066` (322.5 s against 268.4 s). Its times do not rise with size: 7x8 takes 0.8 to 85.5 s, 5x11 up to 324.6 s.
