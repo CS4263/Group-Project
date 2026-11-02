@@ -403,6 +403,48 @@ def duration_fix_prompt(instance: dict, version: str, plan: dict, mismatched: li
             f"return on that day, and keep every other rule. {answer_tail(structured)}")
 
 
+TEMPORAL_CHECK_VERSION = "temporal_check_v1"
+
+
+def temporal_check_prompt(instance: dict, plan: dict, structured: bool) -> str:
+    """S10 supplies source values only; the model performs every lookup and comparison."""
+    source = [{"poi": p["id"], "duration": p["duration"],
+               "hours": [{"day": d, "window": h} for d, h in enumerate(p["hours"], 1)]}
+              for p in instance["pois"]]
+    visits = [{"poi": stop["poi"], "day": d, "stop": k, "start": stop["start"], "end": stop["end"]}
+              for d, day in enumerate(plan["days"], 1) for k, stop in enumerate(day["stops"], 1)]
+    tail = ("Return the JSON object." if structured
+            else "End your answer with the JSON object in a ```json code block.")
+    return (f"Required durations and opening hours from the instance:\n{json.dumps(source)}\n\n"
+            f"Scheduled visits, with one-based day and stop numbers:\n{json.dumps(visits)}\n\n"
+            "Check every scheduled visit separately, preserving its day and stop number, including repeated POIs. "
+            "First copy listed_duration from the source and open/close from that POI's scheduled day. "
+            "A null window means closed; copy null for both open and close. "
+            "An unknown POI or a day outside the source is a window mismatch; use null open/close "
+            "and use 0 for listed_duration only if the POI is unknown. "
+            "Copy start and end exactly from the scheduled visit. Work backward: compute implied_start as "
+            "end minus listed_duration, then set duration_matches to whether implied_start equals start. "
+            "Set window_matches to true only if the POI is open that day, start is at or after open, "
+            "and end is at or before close. Equality at the boundaries is allowed. "
+            "Do not assume a plan or any previous check is correct. Do not rewrite the itinerary.\n\n"
+            'Output format: {"visits": [{"poi": "P2", "day": 1, "stop": 1, "listed_duration": int, '
+            '"open": int or null, "close": int or null, "start": int, "end": int, '
+            '"implied_start": int, "duration_matches": true or false, "window_matches": true or false}, ...]}. '
+            "Return one entry per scheduled visit. " + tail)
+
+
+def temporal_fix_prompt(instance: dict, version: str, plan: dict, flagged: list[dict], structured: bool) -> str:
+    """Quote the model's own findings without calculating or correcting them in code."""
+    return (f"{render(instance, version)}\n\nYour itinerary was:\n{json.dumps(plan)}\n\n"
+            f"Your temporal check flagged these visits:\n{json.dumps(flagged)}\n\n"
+            "Use the instance to correct the flagged duration or opening-hours inconsistencies. "
+            "Return a complete itinerary, preserving every required visit and the number of days. "
+            "Keep unaffected visits unchanged where possible. When changing times, account for travel, "
+            "all subsequent visits, rest and the hotel return, and preserve all other constraints. "
+            "Do not shorten required visits, invent opening hours or introduce waiting. "
+            f"{answer_tail(structured)}")
+
+
 VERIFY_FORMAT = """\
 Output format: a single JSON object.
 {
