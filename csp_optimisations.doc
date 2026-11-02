@@ -1,0 +1,138 @@
+CSP OPTIMISATIONS FOR THE TRIP-PLANNING SOLVER (solution.py)
+=============================================================
+
+1. The problem
+--------------
+solution.py is a plain backtracking CSP with forward checking (Lecture 5):
+
+- Variables: the positions of one trip sequence (n POI visits plus days - 1 day breaks).
+- Values: a POI id, or END (closes the current day).
+- Constraints: every POI exactly once (all-different), the ordering pairs, and each
+  day's timing (open that day, no waiting, the rest block, legs within max_leg_travel,
+  back at the hotel by 24:00).
+
+On the current 45-56 POI cases it found no plan within 300 s. Profiling case_001
+showed why:
+
+- It reaches position 32 of 49 almost at once, then stays stuck between positions
+  26 and 31 for the whole run.
+- By then 11 unvisited POIs can never be visited. Example: P8 and P20 are only open
+  on day 1, but the search chose END and closed day 1 without them.
+- No constraint is broken yet: every visit placed so far is open and on time, so the
+  search keeps going and has to try every way of filling days 2-5 before it backs up
+  far enough to fix day 1.
+
+In the lecture's words (slide 36, MRV): "Whole subtree here is invalid ... But this is
+not strictly inconsistent yet! So, we would search this subtree needlessly!"
+
+
+2. Why the existing forward checking misses it
+----------------------------------------------
+Forward checking (slides 58-61) stops when an unassigned VARIABLE has no legal
+values left. Here the variables are positions and the POIs are values. After day 1
+closes, later positions still have plenty of values (P8 included), so no domain is
+ever empty, even though P8 can no longer fit in any of them.
+
+The all-different rule has exactly as many positions as visits plus day breaks, so
+every POI MUST be used once. Like a Sudoku row, which must contain every digit:
+if no empty cell in the row can still take a 4, the puzzle has failed, even though
+every cell still has some legal values.
+
+
+3. The optimisation: forward checking from the POIs' side
+---------------------------------------------------------
+Treat each unvisited POI like a variable whose "domain" is the days it can still go
+on. After every assignment, each unvisited POI must still have at least one:
+
+- a later day on which it is open, or
+- today, if you can still get there and finish before it closes:
+      max(end of current visit + travel time, open) + visit length <= close
+
+If any POI has none, the partial plan is "guaranteed to be incomplete" (slide 61),
+so the search backtracks immediately.
+
+Properties:
+- It only rejects partial plans that cannot be finished (it ignores the rest block,
+  max_leg_travel and clashes with other POIs, so it is a necessary condition only).
+  No solution is lost, and a "no plan exists" answer is still a proof.
+- It is cheap: one pass over the POIs per check.
+
+Implementation (solution.py, build_csp_representation):
+- day_works(day, d, closed) became day_end(day, d, closed): it returns the earliest
+  time the day's last visit can end (0 for an empty day), or None if no timing works.
+  timing() now checks day_end(...) != None.
+- New constraint no_poi_left(*values), added after timing. search() is unchanged:
+  is_consistent and forward_checking already loop over every constraint, so the rule
+  also prunes END (and POIs that would end today too late) at the next position.
+
+
+4. Results
+----------
+Measured with a 300 s limit per case.
+
+Before choosing, each candidate was tried alone and in combination on cases
+001, 002, 004, 025 and 049:
+
+  Variant                                   Solved
+  baseline (no change)                      none
+  value ordering alone                      none
+  dead-end memo alone                       none
+  POI check alone (this change)             case_002 in 54 s
+  POI check + dead-end memo                 case_002 in 12 s
+  POI check + dead-end memo + value order   case_002 in 164 s (the ordering hurt)
+
+After implementing it, `python verify.py` on the same five cases:
+
+  case_002   25 s    VALID
+  case_001   300 s   TIMEOUT
+  case_004   300 s   TIMEOUT
+  case_025   300 s   TIMEOUT
+  case_049   300 s   TIMEOUT
+
+It is the only single change that solved anything, but it is not enough on its own.
+
+Second change, now implemented: the dead-end memo (section 5, item 1). When
+backtrack fails at a partial plan, it saves a key: (current day, set of POIs on
+finished days, today's route in order). Any later partial plan with the same key is
+skipped. This is safe because every rule depends only on which POIs are already
+placed and on today's route, never on the order inside finished days.
+
+With both changes, `python verify.py`, 300 s limit:
+
+  case_001   225 s   VALID    (was TIMEOUT)
+  case_002     6 s   VALID    (was 25 s)
+  case_004   300 s   TIMEOUT
+  case_025   300 s   TIMEOUT
+  case_049   300 s   TIMEOUT
+
+Memory stays small (about 1 GB after 9 minutes on one case). On the 16 small
+impossible cases in archive/cases_v0, answers with and without the memo are the
+same wherever both finish.
+For reference, CP-SAT solves case_001 in 0.22 s and the earlier tuned CSP solver
+(in git history) in about 110 s.
+
+
+5. Further optimisations, most impactful first
+----------------------------------------------
+1. Dead-end memo: DONE, see section 4.
+2. Time-left check: the unvisited POIs' visit lengths plus their shortest incoming legs
+   must fit in the time the remaining days can offer (checked for each set of
+   remaining days, Hall's condition).
+3. POIs that can never share a day: if a group of POIs that pairwise cannot fit on one
+   day is larger than the number of days left, the plan is impossible.
+4. Restarts with a growing node limit and a slightly shuffled value order, keeping the
+   dead-end memo between restarts, so one bad early choice cannot trap the search.
+5. Value ordering (fail-first): POIs with the fewest open days left, then earliest
+   close today, then nearest. Note: alone it did not help in the tests above.
+6. Re-time only the current day: timing() re-checks every day from scratch, but
+   finished days do not change. Estimated up to 5x cheaper per check on 5-day
+   cases (not measured).
+7. Stop checking each value twice: forward checking already runs the full rules on
+   every value for the next position, then backtrack runs is_consistent on the same
+   values again.
+8. Copy less per node: saved copies every domain list at every node; only save the
+   ones forward checking changes.
+9. Precompute which POIs can follow which on each day, so many timing checks become
+   lookups.
+
+Items 2-5 are already in the tuned solver in git history.

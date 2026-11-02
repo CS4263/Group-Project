@@ -2,30 +2,33 @@
 
 Only the input file is used; the answer keys in output/ are never read.
 
-- A returned plan passes if it meets every constraint in constraints.py, the
-  rules of docs/SCHEMA.md that solution.py also searches with. Any valid plan
-  passes: travel is not scored.
+- A returned plan passes if it meets every rule of docs/SCHEMA.md, with the
+  constraints the case turns on. Any valid plan passes: travel is not scored.
 - A "no plan exists" answer passes only if prove_infeasible() finds a proof
   from the input alone. If it finds none the answer is UNPROVEN and fails.
 
-Since the solver and this checker share constraints.py, a mistake in a rule
-there would not be caught here. _self_check() tests those rules on the
-example from docs/SCHEMA.md.
+The rules are checked here with their own code, separate from the
+solver's, so a mistake in the solver's rules is caught. _self_check() tests
+the checker on the example from docs/SCHEMA.md.
 
 Usage, from this folder:
 
     python verify.py                      # solve and check every case in input/
     python verify.py case_001.json -v     # named cases, printing the timetable
+
+Each run also writes what it prints to logs/verify_<date>_<time>.log.
 """
 
 import json
+import signal
 import sys
 import time
 import traceback
 from collections import Counter
 from pathlib import Path
 
-from constraints import DAY_END, build
+DAY_END = 1440  # every day ends back at the hotel by 24:00
+TIME_LIMIT = 180  # seconds per case; past this the case counts as TIMEOUT
 
 
 def verify(data, plan):
@@ -33,14 +36,13 @@ def verify(data, plan):
     timetable[d] is [(stop, start, end), ...] from hotel departure to return,
     or None for a day whose timing fails."""
     days = data["meta"]["days"]
-    pois = {p["id"] for p in data["pois"]}
+    hours = {p["id"]: p["hours"] for p in data["pois"]}
+    pois = set(hours)
     nodes = data["travel"]["nodes"]
     idx = {n: i for i, n in enumerate(nodes)}
     T = data["travel"]["minutes"]
     assert data["constraints"]["max_wait"] is None, "waiting rules are not supported"
 
-    # the plan must fill every position of the CSP with a known POI, each
-    # once, before the constraints can judge it
     if not (isinstance(plan, list) and len(plan) == days and all(
             isinstance(day, list) and all(isinstance(p, str) for p in day) for day in plan)):
         return None, [f"plan must be a list of {days} lists of POI ids"], None
@@ -50,18 +52,70 @@ def verify(data, plan):
     if errors:
         return None, errors, None
 
-    csp = build(data)
-    values = csp["join_days"](plan)
-    for c in csp["constraints"]:
-        args = [values[v] for v in c["scope"]]
-        if not c["rel"](*args):
-            detail = c["explain"](*args) if "explain" in c else []
-            errors += detail or [c["name"]]
+    position = {p: (d, k) for d, day in enumerate(plan) for k, p in enumerate(day)}
+    for rule in data["constraints"]["ordering"] or []:
+        a, b = rule["before"], rule["after"]
+        if position[a] >= position[b]:
+            errors.append(f"{a} must come before {b}")
 
-    hotel = [nodes[0]]
-    travel = sum(T[idx[a]][idx[b]] for day in plan for a, b in zip(hotel + day, day + hotel))
-    timetable = [csp["timetable"](day, d) for d, day in enumerate(plan)]
+    max_leg = data["constraints"]["max_leg_travel"]
+    timetable = []
+    for d, day in enumerate(plan):
+        route = [nodes[0]] + day + [nodes[0]]
+        day_errors = [f"day {d + 1}: {p} is closed" for p in day if hours[p][d] is None]
+        if max_leg is not None:
+            for a, b in zip(route, route[1:]):
+                if T[idx[a]][idx[b]] > max_leg:
+                    day_errors.append(f"day {d + 1}: {a}->{b} takes {T[idx[a]][idx[b]]} > max_leg_travel {max_leg}")
+        times = None if day_errors else _schedule(data, day, d)
+        if not day_errors and times is None:
+            day_errors.append(f"day {d + 1}: no departure/rest timing meets every window")
+        errors += day_errors
+        timetable.append(times)
+
+    travel = sum(T[idx[a]][idx[b]] for day in plan for a, b in zip(nodes[:1] + day, day + nodes[:1]))
     return travel, errors, timetable
+
+
+def _schedule(data, day, d):
+    """Earliest timetable of one day's route, [(stop, start, end), ...] from
+    hotel departure to return, or None if no timing meets every rule. With no
+    waiting and no lingering, only the departure and the rest block can move,
+    so each run of visits between them is fixed by its first start."""
+    if not day:
+        return []
+    pois = {p["id"]: p for p in data["pois"]}
+    nodes = data["travel"]["nodes"]
+    idx = {n: i for i, n in enumerate(nodes)}
+    T = data["travel"]["minutes"]
+    rest = data["constraints"]["min_rest"]
+    route = [nodes[0]] + day + [nodes[0]]
+    legs = [T[idx[a]][idx[b]] for a, b in zip(route, route[1:])]  # legs[k] leads into route[k + 1]
+
+    def run(first, last, earliest):
+        # visits day[first:last], starting as early as possible but not before earliest
+        offs, off = [], 0
+        for k in range(first, last):
+            if k > first:
+                off += pois[day[k - 1]]["duration"] + legs[k]
+            offs.append(off)
+        start = max([earliest] + [pois[day[k]]["hours"][d]["open"] - o for k, o in zip(range(first, last), offs)])
+        visits = [(day[k], start + o, start + o + pois[day[k]]["duration"]) for k, o in zip(range(first, last), offs)]
+        return visits if all(e <= pois[p]["hours"][d]["close"] for p, _, e in visits) else None
+
+    # the rest block, when the day needs one, goes before visit s
+    splits = range(1, len(day)) if rest is not None and len(day) >= 2 else [len(day)]
+    best = None
+    for s in splits:
+        visits = run(0, s, legs[0])  # leaving the hotel at 0 at the earliest
+        if visits and s < len(day):
+            second = run(s, len(day), visits[-1][2] + legs[s] + rest)
+            visits = visits + second if second else None
+        if visits and visits[-1][2] + legs[-1] <= DAY_END and (best is None or visits[-1][2] < best[-1][2]):
+            best = visits
+    if best is None:
+        return None
+    return [("depart", best[0][1] - legs[0], None), *best, ("return", best[-1][2] + legs[-1], None)]
 
 
 def prove_infeasible(data):
@@ -229,11 +283,23 @@ def _clock(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _time_up(signum, frame):
+    raise TimeoutError
+
+
 def run_case(solution, name, verbose):
     """Solve one case, check the result and print it. Returns True if it passed."""
     data = json.loads((Path("input") / name).read_text(encoding="utf-8"))
     start = time.perf_counter()
-    result = solution.solve(data)
+    # shortcut: signal.alarm is Unix-only, switch to a subprocess if run on Windows
+    signal.signal(signal.SIGALRM, _time_up)
+    signal.alarm(TIME_LIMIT)
+    try:
+        result = solution.solve(data)
+    except TimeoutError:
+        result = {"solvable": None}
+    finally:
+        signal.alarm(0)
     elapsed = f"{time.perf_counter() - start:7.3f}s"
     if result["solvable"] is None:
         print(f"{name}  {elapsed}  TIMEOUT (no plan found)")
@@ -254,21 +320,41 @@ def run_case(solution, name, verbose):
     return not errors
 
 
+class _Tee:
+    """Writes to the terminal and the log file at once."""
+    def __init__(self, *files):
+        self.files = files
+
+    def write(self, text):
+        for f in self.files:
+            f.write(text)
+
+    def flush(self):
+        for f in self.files:
+            f.flush()
+
+
 def main():
     import solution
     _self_check()
+    log = Path("logs") / time.strftime("verify_%Y%m%d_%H%M%S.log")
+    log.parent.mkdir(exist_ok=True)
+    sys.stdout = _Tee(sys.__stdout__, log.open("w", encoding="utf-8", buffering=1))
+    print(f"logging to {log}")
     verbose = "-v" in sys.argv
     names = [a for a in sys.argv[1:] if a != "-v"] or sorted(p.name for p in Path("input").glob("*.json"))
     passed = 0
-    for name in names:
-        if not (Path("input") / name).is_file():
-            print(f"{name}  is not in input/, skipping")
-            continue
+    found = [n for n in names if (Path("input") / n).is_file()]
+    for name in sorted(set(names) - set(found)):
+        print(f"{name}  is not in input/, skipping")
+    for i, name in enumerate(found, 1):
+        print(f"[{i}/{len(found)}] solving {name} ...", flush=True)
         try:
             passed += run_case(solution, name, verbose)
         except Exception:
             print(f"{name}  raised:")
-            traceback.print_exc()
+            traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
     print(f"{passed}/{len(names)} passed")
     sys.exit(0 if passed == len(names) else 1)
 
