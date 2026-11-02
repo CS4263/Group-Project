@@ -188,8 +188,7 @@ def test_improve_attempt_is_tagged_with_its_prompt_version():
 def test_cases_are_listed_by_prefix():
     from llm_solution.evaluate import parse_cases
     assert parse_cases("1-2", "impossible") == ["impossible_001", "impossible_002"]
-    assert len(parse_cases(None)) == 69
-    assert len(parse_cases(None, "impossible")) == 16
+    assert len(parse_cases(None)) == 72
 
 
 def test_scoring_with_constraint_satisfaction_answer_keys():
@@ -284,6 +283,40 @@ def test_proof_verify_reviews_the_plan_from_the_retry():
     assert [a["role"] for a in result.attempts] == ["plan", "unproven", "verify"]
 
 
+def run_recheck(texts):
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify_recheck"], prompt="v6")
+    return Planner(client, config).run(INSTANCE), client
+
+
+def test_recheck_confirms_the_review_fix():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": VALID}
+    ok = {"verdict": "correct", "issues": [], "revised": VALID}
+    result, client = run_recheck([reply(BROKEN), reply(flagged), reply(ok)])
+    assert result.returned == VALID and result.abstain_reason is None
+    assert [a["role"] for a in result.attempts] == ["plan", "verify", "recheck"]
+    assert json.dumps(VALID) in client.prompts[2]  # the recheck reviews the revised plan
+
+
+def test_recheck_abstains_when_still_incorrect():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": BROKEN}
+    result, _ = run_recheck([reply(BROKEN), reply(flagged), reply(flagged)])
+    assert result.returned is None and result.abstain_reason == "flagged_by_review"
+
+
+def test_recheck_abstains_when_the_review_gives_no_revision():
+    flagged = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": None}
+    result, client = run_recheck([reply(BROKEN), reply(flagged)])
+    assert result.returned is None and result.abstain_reason == "flagged_by_review"
+    assert len(client.prompts) == 2
+
+
+def test_recheck_skipped_when_the_review_says_correct():
+    ok = {"verdict": "correct", "issues": [], "revised": BROKEN}
+    result, client = run_recheck([reply(BROKEN), reply(ok)])
+    assert result.returned == BROKEN and len(client.prompts) == 2  # the checker is never consulted
+
+
 def test_v8_lists_only_allowed_legs_nearest_first():
     instance = copy.deepcopy(INSTANCE)
     instance["constraints"]["max_leg_travel"] = 25
@@ -332,3 +365,104 @@ def test_v10_schema_requires_the_duration_in_plans_and_reviews():
     assert stop["required"] == ["poi", "start", "duration", "end"] and stop["additionalProperties"] is False
     revised = verify_schema(duration_schema(ITINERARY_SCHEMA))["properties"]["revised"]
     assert "duration" in revised["properties"]["days"]["items"]["properties"]["stops"]["items"]["required"]
+
+
+def test_v11_writes_out_every_leg_and_arrival():
+    v6, v11 = prompts.system_prompt("v6", False), prompts.system_prompt("v11", False)
+    assert prompts.WORKED_STOPS_FIELD in v11 and prompts.WORKED_STOPS_FIELD not in v6
+    assert prompts.WORKED_RETURN_FIELD in v11 and prompts.PROOF_RULE in v11
+    assert '"poi": "P2", "travel": 35, "arrive": 540, "start": 540, "duration": 60, "end": 600' in v11
+    assert '"poi": "P1", "travel": 15, "arrive": 675' in v11  # the leg after the rest block
+    assert '"return_travel": 20, "return": 755' in v11
+    assert prompts.render(INSTANCE, "v11") == prompts.render(INSTANCE, "v6")
+
+
+def test_v11_worked_example_adds_up():
+    answer = prompts.with_worked_times(prompts.EXAMPLE_ANSWER, prompts.EXAMPLE_INSTANCE)
+    for day in answer["days"]:
+        for s in day["stops"]:
+            assert s["arrive"] == s["start"] and s["end"] == s["start"] + s["duration"]
+        assert day["return"] == day["stops"][-1]["end"] + day["return_travel"]
+
+
+def test_v11_schema_orders_the_worked_fields_in_plans_and_reviews():
+    from llm_solution.schemas import ITINERARY_SCHEMA, verify_schema, worked_schema
+    day = worked_schema(ITINERARY_SCHEMA)["properties"]["days"]["items"]
+    stop = day["properties"]["stops"]["items"]
+    assert list(stop["properties"]) == ["poi", "travel", "arrive", "start", "duration", "end"]
+    assert stop["required"] == list(stop["properties"]) and stop["additionalProperties"] is False
+    assert day["required"] == ["depart", "stops", "rest", "return_travel", "return"]
+    revised = verify_schema(worked_schema(ITINERARY_SCHEMA))["properties"]["revised"]
+    assert "arrive" in revised["properties"]["days"]["items"]["properties"]["stops"]["items"]["required"]
+
+
+def test_worked_fields_do_not_change_the_score():
+    from llm_solution.checker import check
+    worked = prompts.with_worked_times(VALID, INSTANCE)
+    assert check(INSTANCE, worked).valid == check(INSTANCE, VALID).valid
+
+
+SHORT_P3 = copy.deepcopy(VALID)
+SHORT_P3["days"][1]["stops"][0]["end"] = 990  # P3 lasts 30 minutes, the POI list gives 60
+SHORT_P3["days"][1]["return"] = 1015
+
+
+def run_duration_check(texts):
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify_recheck_durations"], prompt="v6")
+    return Planner(client, config).run(INSTANCE), client
+
+
+def duration_reply(*mismatched):
+    """The LLM's own factored check of SHORT_P3, with the given POIs marked as not matching."""
+    visits = [{"poi": p, "listed_duration": 60, "visit_length": 30 if p in mismatched else 60,
+               "match": p not in mismatched} for p in ("P1", "P2", "P3")]
+    return reply({"visits": visits})
+
+
+def test_duration_check_fixes_a_flagged_visit():
+    ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
+    result, client = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply("P3"), reply(VALID)])
+    assert result.returned == VALID
+    assert [a["role"] for a in result.attempts] == ["plan", "verify", "duration_check", "duration_fix"]
+    assert "P3 (Day 2)" in client.prompts[3] and "960 to 990" in client.prompts[3]
+
+
+def test_duration_check_without_a_flag_makes_no_fix_call():
+    ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
+    result, client = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply()])
+    assert result.returned == SHORT_P3 and len(client.prompts) == 3  # the checker is never consulted
+
+
+def test_duration_check_keeps_the_plan_when_the_fix_is_not_a_plan():
+    ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P3"],
+             "proof_kind": None, "proven": False}
+    result, _ = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply("P3"), reply(claim)])
+    assert result.returned == SHORT_P3
+
+
+def test_duration_fix_quotes_the_llms_own_lookup_not_the_instance():
+    visits = [{"poi": "P3", "listed_duration": 45, "visit_length": 30, "match": False}]
+    text = prompts.duration_fix_prompt(INSTANCE, "v6", SHORT_P3, visits, True)
+    assert "gives 45 minutes" in text and "gives 60" not in text
+
+
+def test_duration_check_prompt_lists_visits_in_poi_list_order_without_the_travel_matrix():
+    text = prompts.duration_check_prompt(INSTANCE, SHORT_P3, True)
+    assert text.index("P1: Day 1") < text.index("P2: Day 1") < text.index("P3: Day 2")
+    assert "P1 60\nP2 60\nP3 60" in text
+    assert "Travel minutes" not in text
+
+
+def test_duration_check_attempts_carry_their_prompt_version():
+    ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
+    result, _ = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply("P3"), reply(VALID)])
+    assert [a["prompt_version"] for a in result.attempts][2:] == [f"v6+{prompts.DURATION_CHECK_VERSION}"] * 2
+
+
+def test_duration_check_schema_orders_the_lookup_before_the_visit_length():
+    from llm_solution.schemas import DURATION_CHECK_SCHEMA
+    visit = DURATION_CHECK_SCHEMA["properties"]["visits"]["items"]
+    assert list(visit["properties"]) == ["poi", "listed_duration", "visit_length", "match"]
+    assert visit["required"] == list(visit["properties"]) and visit["additionalProperties"] is False

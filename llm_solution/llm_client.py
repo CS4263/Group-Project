@@ -32,6 +32,8 @@ class LLMResponse:
     output_tokens: int
     error: str | None = None
     turns: int | None = None  # claude CLI turns; above 2 means hidden structured output retries
+    cache_read_tokens: int = 0  # part of input_tokens served from the prompt cache (billed at 0.1x)
+    cache_write_tokens: int = 0  # part of input_tokens written to the prompt cache (billed at 1.25x or 2x)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -165,6 +167,12 @@ class AnthropicClient:
     the answer keys or run code. Responses are streamed so long thinking never
     hits an HTTP timeout; timeout_s caps the whole call, which the SDK's own
     per-read timeout cannot do.
+
+    Prompt caching never changes what the model sees, only what the input costs.
+    The system prompt is the same for every case, so it is cached for an hour.
+    The instance text is not cached: the output schema is part of the cached
+    prefix, and the review uses a different schema from the plan, so it would
+    never read back what the plan call wrote.
     """
 
     MAX_TOKENS = 128000  # the model maximum, so long thinking is never cut off
@@ -182,10 +190,11 @@ class AnthropicClient:
             output_config["effort"] = self.effort
         if json_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": json_schema}
+        system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
         start = time.monotonic()
         try:
             with self.client.messages.stream(
-                model=self.model, max_tokens=self.MAX_TOKENS, system=system,
+                model=self.model, max_tokens=self.MAX_TOKENS, system=system_blocks,
                 messages=[{"role": "user", "content": user}],
                 extra_body={"output_config": output_config} if output_config else None,
             ) as stream:
@@ -222,6 +231,8 @@ class AnthropicClient:
             + (usage.cache_read_input_tokens or 0),
             output_tokens=usage.output_tokens,
             error=error,
+            cache_read_tokens=usage.cache_read_input_tokens or 0,
+            cache_write_tokens=usage.cache_creation_input_tokens or 0,
         )
 
 

@@ -106,15 +106,229 @@ Seconds:
 | 017–020 | 202.7, 61.1, 31.7, 88.0 | 041–044 | 15.2, 29.3, 9.8, 35.1 | 065–068 | 324.6, 322.5, 14.5, timeout |
 | 021–024 | 3.3, 5.9, 5.4, 27.1 | 045–048 | 1.0, 0.8, 0.8, 15.6 | 069–072 | 6.8, 4.2, 3.9, 85.5 |
 
+## LLM solution
+
+Clustered cases (`case_001` to `case_024`); corner and uniform are being run with the kept stack only (see below). Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings. The S8 run was made on a second laptop (see [S8 results](#s8-results)).
+
+Setups:
+
+| Setup | Command options | What it adds |
+|---|---|---|
+| Base | `--config schema --prompt v5` | Structured output only |
+| S4 stack | `--config schema_proof_verify --prompt v6` | Base, plus the proof rule (S1), a retry when an infeasible claim has no proof (S2), and a self review call (S4) |
+| Kept stack | `--config schema_proof_verify_recheck --prompt v6` | The S4 stack, plus a second review of plans the first review calls incorrect, with no answer if still incorrect (S7) |
+| S8 stack | `--config schema_proof_verify_recheck --prompt v11` | The kept stack, with every leg, arrival, duration and end written out in the answer (S8, not kept) |
+
+Every call is scored separately, so one run of a stack also gives the result of its first call (Base + S1) and of each later safeguard on the same plans.
+
+**Kept stack and reference.** The kept stack is Base + S1 + S2 + S4 + S7 (S7 was kept after its clustered run, see [S7 results](#s7-results)). It is the reference every new safeguard (S8 onward) is compared against. Base keeps its meaning: the plain LLM with structured output, so the report can show what each safeguard adds to the unprotected model.
+
+**Base on clustered only.** Base is run on the clustered cases. Corner (`case_025` to `case_048`) and uniform (`case_049` to `case_072`) are run with the kept stack only: on solvable cases S1 and S2 had nothing to act on, and Base against the first call (Base + S1) differed only by run to run noise on clustered, so a separate Base run would add cost without information. On those sets the first call of the kept stack stands in for Base, and S4 and S7 are measured within the run.
+
+### Results
+
+| | Base | S4 stack: first call (Base + S1) | S4 stack: after review (S4) |
+|---|---:|---:|---:|
+| Valid | 21 of 24 | 20 of 24 | 22 of 24 |
+| False infeasible | 0 | 0 | 0 |
+| Median time, all cases | 162 s | | 137 s |
+| Median time, valid plans | 191 s | | 121 s |
+| Range | 55 to 563 s | | 73 to 659 s |
+| Total time | 1.4 h | | 1.43 h |
+| Input / output tokens | 502k / 697k | | 1,063k / 741k |
+| Cost at API prices ($2 / $10 per million) | $7.98 | | $9.54 |
+
+- The review (S4) fixed 2 plans (`case_007`, `case_020`) and broke none. It took 14 to 28 s per case (median 17 s). On the 112 case set it damaged plans at 130 POIs; at 45 to 56 POIs it did not.
+- S2 never fired: no run claimed infeasibility, which is expected since every case is solvable. S1 and S2 can only be judged on a set with impossible cases.
+- Base failed `case_005` (early arrival, window open, duration), `case_012` (2 time mismatches) and `case_019` (1 time mismatch). The S4 stack failed `case_003` (2 POIs missing; the model said in its reason that it could not place them) and `case_015` (1 window close). The cases that fail differ between the two runs, so with 1 run per case the gap between 21 and 22 valid is within run to run noise.
+- The planning call takes almost all the time. The review adds input tokens (it resends the instance), so the S4 stack costs about 20% more.
+
+### Against the classical solvers
+
+| Valid LLM plans faster than | Base | S4 stack |
+|---|---|---|
+| CSP median | 12 of 21 | 17 of 22 |
+| CP-SAT | 2 of 21 (`case_017`, `case_020`) | 2 of 22 (`case_017`, `case_020`) |
+
+The LLM time follows window slack W, not size. Spearman correlation of first call output tokens with W is -0.47 (Base) and -0.71 (S4 stack); with total POIs it is -0.20 and -0.21. This is the opposite of the classical solvers:
+
+- Tight windows (5x9, W 56 to 61): the LLM is slowest here (196 to 659 s), while the CSP takes 51 to 111 s and CP-SAT under 1 s.
+- Wide windows (5x11, W 162 to 187): the LLM takes 55 to 191 s, while the CSP takes 242 to 670 s and CP-SAT 31 to 203 s. Both LLM runs beat CP-SAT on `case_017` and `case_020`.
+
+![time against size and window slack](timing/llm/fig_time_vs_size_and_window.png)
+
+Time per case for the kept stack run, the CSP median and CP-SAT. Hollow circles are the kept stack's invalid plan (`case_007`) and its no answer (`case_021`). Against size, the CSP rises steadily (+0.96) while the LLM does not (-0.14). Against window slack, the LLM falls (-0.53).
+
+![output tokens against size and window slack](timing/llm/fig_tokens_vs_size_and_window.png)
+
+The LLM's first call output tokens, which set its time, averaged over the 3 runs (Base, S4 stack, kept stack) with the range as a bar. The mean falls with window slack (-0.61) and barely follows size (-0.20). The tightest windows (5x9, W 56 to 61) take 32k to 62k tokens on average; W above 160 takes 8k to 16k. The bars are long: the same case can take 2 to 3 times as many tokens in one run as in another.
+
+**Caveat: W and size are not independent in this set.** W was chosen per class and size by CSP solve time, so it rises with size (Spearman +0.70 between W and total POIs). The two axes cannot be fully separated here. Two things point to slack, not size, as the LLM's driver: its correlation with size is weakly negative where a size effect would be positive, and the CSP's +0.63 against W is what its +0.96 against size predicts. A controlled sweep (the same instance with only W changed) would settle it. Both figures are drawn by `scripts/plot_llm_windows.py` from `docs/timing/llm/clustered.csv`.
+
+The comparison is not like for like: different machines, the CSP on 1 core at about 10 solves at once, CP-SAT on 8 workers, and the LLM time includes CLI startup.
+
+Seconds per case (W from `widths.json`). Base + S1 is the first call of the S4 run, so it shows only whether that plan was valid; its time is the first number in the next column. The S4 and S7 columns come from two separate runs. "inv" marks an invalid plan, "fixed" a plan the review fixed, "no answer" a plan S7 withheld:
+
+| Case | Size, class | W | Base | Base + S1 | Base + S1 + S2 + S4: plan + review | Base + S1 + S2 + S4 + S7: plan + review (+ recheck) | CSP | CP-SAT |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| 001 | 5x9 a | 56 | 563 | valid | 562 + 17 | 260 + 14 | 110.8 | 0.2 |
+| 002 | 5x9 b | 61 | 415 | valid | 344 + 14 | 293 + 15 | 65.9 | 0.2 |
+| 003 | 5x9 c | 61 | 375 | inv | 631 + 28 (inv) | 368 + 17 | 50.6 | 0.2 |
+| 004 | 5x9 d | 59 | 202 | valid | 181 + 15 | 316 + 15 | 73.9 | 0.7 |
+| 005 | 6x8 a | 82 | 57 (inv) | valid | 82 + 18 | 75 + 15 | 176.7 | 1.5 |
+| 006 | 6x8 b | 102 | 125 | valid | 65 + 16 | 82 + 16 | 138.7 | 2.3 |
+| 007 | 6x8 c | 106 | 104 | inv | 83 + 18 (fixed) | 62 + 18 (inv) | 160.9 | 1.4 |
+| 008 | 6x8 d | 109 | 163 | valid | 80 + 16 | 76 + 18 | 107.9 | 9.2 |
+| 009 | 5x10 a | 108 | 71 | valid | 81 + 16 | 155 + 19 | 187.8 | 3.5 |
+| 010 | 5x10 b | 88 | 477 | valid | 125 + 18 | 156 + 16 | 186.4 | 1.3 |
+| 011 | 5x10 c | 108 | 161 | valid | 281 + 15 | 107 + 18 | 177.7 | 1.6 |
+| 012 | 5x10 d | 132 | 96 (inv) | valid | 60 + 20 | 125 + 16 | 171.6 | 31.9 |
+| 013 | 6x9 a | 78 | 315 | valid | 389 + 16 | 326 + 16 | 234.5 | 1.3 |
+| 014 | 6x9 b | 105 | 76 | valid | 113 + 18 | 74 + 16 | 257.5 | 2.0 |
+| 015 | 6x9 c | 72 | 294 | inv | 485 + 17 (inv) | 149 + 19 | 242.1 | 0.4 |
+| 016 | 6x9 d | 112 | 267 | valid | 89 + 21 | 182 + 18 | 237.4 | 5.9 |
+| 017 | 5x11 a | 187 | 191 | valid | 67 + 16 | 64 + 16 | 294.4 | 202.7 |
+| 018 | 5x11 b | 187 | 78 | valid | 62 + 19 | 48 + 20 | 519.6 | 61.1 |
+| 019 | 5x11 c | 184 | 55 (inv) | valid | 57 + 16 | 43 + 17 | 241.7 | 31.7 |
+| 020 | 5x11 d | 162 | 67 | inv | 56 + 22 (fixed) | 54 + 17 | 670.4 | 88.0 |
+| 021 | 7x8 a | 108 | 129 | valid | 132 + 17 | 151 + 23 + 21 (no answer) | 632.1 | 3.3 |
+| 022 | 7x8 b | 108 | 155 | valid | 321 + 20 | 379 + 17 | 650.1 | 5.9 |
+| 023 | 7x8 c | 124 | 298 | valid | 214 + 17 | 82 + 18 | 456.0 | 5.4 |
+| 024 | 7x8 d | 120 | 322 | valid | 168 + 23 | 390 + 20 | 872.8 | 27.1 |
+
+### What each safeguard did on these cases
+
+- **S1 Proof rule and S2 Unproven claim retry: not exercised.** Neither run claimed infeasibility, and Base did not either, so there was nothing for them to correct. They stay in the stack for the impossible cases, where they were measured on the earlier case set (`docs/STATUS_v0.md`).
+- **S4 Self review: effective.** As a detector it called 3 of the 4 invalid first plans incorrect (`case_003`, `case_007`, `case_020`), missed 1 (`case_015`, a visit ending after closing), and called all 20 valid first plans correct. It fixed 2 of the 3 it flagged. It cost $1.86 of the $9.54 run (most of it the resent instance) and a median 17 s per case.
+- **A gap S4 leaves.** On `case_003` the review said "incorrect: P41 and P44 are never visited", could not fix it, and the workflow still returned that plan as the answer. S7 targets this.
+
+### S7 Recheck of flagged plans
+
+- **Problem it targets.** A plan the LLM's own review calls incorrect is still returned as an answer, so the user receives an invalid plan with nothing to warn them (`case_003`).
+- **Trigger.** The S4 review's verdict is "incorrect". Plans the review calls correct are not touched.
+- **What it does.** If the review gave a revised itinerary, one more review call (the same `verify_prompt`, unchanged) checks the revised itinerary. If that review says "correct", the revised itinerary is the answer, as under S4. If it says "incorrect", or the first review gave no revision, the run returns no answer (`flagged_by_review`) instead of a plan.
+- **What it reads.** The instance and the LLM's own review verdicts. Never the checker.
+- **Cost.** One extra call, only on flagged plans (3 of 24 in the S4 run).
+- **How it is measured.** Within one run: every call is recorded, so the answer S4 alone would have returned (the first review's revision) and the answer after S7 are both scored on the same case. S7 can turn an invalid answer into an abstention (the aim), or a valid answer into an abstention when the second review wrongly says "incorrect" (the cost).
+- **Code.** `recheck_flagged` in `llm_solution/workflow.py`. Run with `--config schema_proof_verify_recheck --prompt v6`.
+- **Status.** Kept. It removed one invalid answer at the cost of one extra call on one case, and changed nothing where the review said "correct". The kept stack is now Base + S1 + S2 + S4 + S7.
+
+### S7 results
+
+1 run on the clustered cases, same model, effort, prompt and CLI client as the S4 run. The run stopped once at `case_022` on the subscription spend limit and was resumed; no case was lost or rerun.
+
+| | S4 run | S7 run |
+|---|---:|---:|
+| First call valid (Base + S1) | 20 of 24 | 23 of 24 |
+| Answer S4 alone gives (first review's revision) valid | 22 of 24 | 22 of 24 |
+| Final: valid | 22 | 22 |
+| Final: invalid plan returned as an answer | 2 | 1 |
+| Final: no answer, flagged by the LLM's own review | | 1 |
+| Reviews that said "incorrect" | 3 | 1 |
+| Median time, all cases | 137 s | 155 s |
+| Range | 73 to 659 s | 60 to 410 s |
+| Total time | 1.43 h | 1.24 h |
+| Input / output tokens | 1,063k / 741k | 1,113k / 629k |
+| Cost at API prices | $9.54 | $8.51 |
+| Valid plans faster than the CSP median | 17 of 22 | 17 of 22 |
+| Valid plans faster than CP-SAT | 2 (`case_017`, `case_020`) | 2 (`case_017`, `case_020`) |
+
+Within the S7 run, S7 changed one answer:
+
+- **`case_021`.** The first plan was valid. The S4 review called it incorrect and "fixed" it into an invalid plan (P44 starts at 603, the traveller arrives at 607). The S7 recheck also said incorrect, so the run returned no answer instead of that invalid plan. S7 did what it is for: an invalid answer became a visible abstention. The valid first plan was lost by S4, not by S7.
+- **Not reached by S7.** `case_007`: the review called a plan correct that gives P45 30 minutes instead of 60, so S7 never triggered. This is the review missing an error, which S7 cannot see; it is the target of a factored review (S9).
+
+What this shows:
+
+1. **S7 works as designed and costs almost nothing.** It ran one extra call (21 s) on the one flagged case and removed one invalid answer. Invalid plans returned as answers fell from 2 (what S4 alone gives in this run) to 1.
+2. **The S4 review is weaker than the first run suggested.** In this run it fixed nothing, broke one valid plan (`case_021`) and missed one error (`case_007`). Across both runs: 2 fixed, 1 broken, 2 missed (`case_015`, `case_007`), and 1 false alarm on a valid plan. Whole-plan self review both misses errors and damages correct plans, as reported by Huang et al. (2023) and Stechly et al. (2024).
+3. **Run to run noise is large.** The first call is identical in both runs (same prompt `v6`), yet it was valid on 20 of 24 in one and 23 of 24 in the other. Differences of 1 to 3 cases between runs are not evidence for or against a prompt change.
+
+### S8 Worked times per stop
+
+Built on the kept stack (Base + S1 + S2 + S4 + S7).
+
+- **Problem it targets.** Invalid plans from time arithmetic, the most common failure on these cases: a start before the traveller arrives (`case_007` in the S4 run), an arrival before opening (`case_005`, `case_020`), times that do not add up (`case_012`, `case_019`), and a visit given the wrong length (`case_007` in the kept stack run, 30 minutes instead of 60). That is 6 of the 8 invalid first plans across the three runs (Base, S4 stack, kept stack); the other two are missing POIs (`case_003`) and a visit ending after closing (`case_015`). Each value is computed in the model's hidden reasoning and only the result is written down, so a slip leaves no trace the review can follow.
+- **What it changes.** Prompt `v11`: `v6` with every stop written as `travel` (minutes of the leg into it, from the hotel, the previous stop or the rest), `arrive` (the departure before that leg plus `travel`), `start` (equal to `arrive`), `duration` (copied from the POI list) and `end` (`start` plus `duration`), and every day gaining `return_travel` before `return`. The schema requires the fields in that order, in plans and in the review's revised itinerary, so each number is written after the numbers it is added from. The worked example's answer carries the fields. This absorbs S6 (`v10`, the `duration` field), which was not concluded.
+- **What it reads.** The instance and the model's own output only. No code fills in, checks or corrects any of the new fields; the checker ignores them and scores `start`, `end`, `depart`, `rest` and `return` as before.
+- **How it is measured.** Across runs, against the kept stack run: it changes the first call, so it cannot be scored within one run. Because the valid count moves by 1 to 3 cases from noise alone, the main measure is the number of time arithmetic violations (arrival, start, duration, end and return mismatches) in first plans, then output tokens and time, since writing out more fields may cost tokens or save hidden reasoning.
+- **Code.** `WORKED_STOPS_FIELD`, `WORKED_RETURN_FIELD` and `with_worked_times` in `llm_solution/prompts.py`; `worked_schema` in `llm_solution/schemas.py`. Run with `--config schema_proof_verify_recheck --prompt v11`.
+- **Status.** Not kept, see [S8 results](#s8-results). It did not lower the number of first plans invalid from time arithmetic, the review missed its one error with the fields written out in full, and it costs about 17% more. The kept stack stays Base + S1 + S2 + S4 + S7 with prompt `v6`. Prompt `v11` stays in the code in case a field by field review (S9) needs the written out times.
+
+### S8 results
+
+1 run on the clustered cases, same model, effort, stack and CLI client as the kept stack run, prompt `v11`. It was made on a second laptop. This does not affect the times, which are almost all generation on the API side: 6.6 s per 1k output tokens here against 6.8 s in the kept stack run. The run stopped once after `case_022` on the usage limit and was resumed; no case was lost or rerun.
+
+| | Kept stack run | S8 run |
+|---|---:|---:|
+| First call valid (Base + S1) | 23 of 24 | 23 of 24 |
+| First plans invalid from time arithmetic | 1 (`case_007`, duration) | 1 (`case_010`, duration) |
+| Answer S4 alone gives (first review's revision) valid | 22 of 24 | 23 of 24 |
+| Final: valid | 22 | 23 |
+| Final: invalid plan returned as an answer | 1 | 1 |
+| Final: no answer, flagged by the LLM's own review | 1 | 0 |
+| Reviews that said "incorrect" | 1 | 0 |
+| First call output tokens, median | 18.9k | 19.7k |
+| Review call, median | 17 s | 27 s |
+| Median time, all cases | 155 s | 165 s |
+| Range | 60 to 410 s | 86 to 659 s |
+| Total time | 1.24 h | 1.39 h |
+| Input / output tokens | 1,113k / 629k | 1,240k / 747k |
+| Cost at API prices | $8.51 | $9.95 |
+| Valid plans faster than the CSP median | 17 of 22 | 16 of 23 |
+| Valid plans faster than CP-SAT | 2 (`case_017`, `case_020`) | 1 (`case_017`) |
+
+What this shows:
+
+1. **No gain on the measure S8 targets.** One first plan was invalid from time arithmetic in both runs, and both were a visit given the wrong length. The earlier runs had 3 such first plans (Base), 2 (S4 stack) and 1 (kept stack), so S8 sits inside the range the unchanged prompts already give.
+2. **The written out sums were right; the error was in a copied input.** 1,231 of the 1,232 stops have every new field correct: `travel` matches the travel matrix, and `arrive`, `start`, `end` and `return_travel` add up. The one wrong field is `case_010`, Day 4, where P16 is written `duration: 30` although the POI list gives 60; its `end` is correctly added from the wrong 30. Writing a sum out does not catch a wrong number fed into it.
+3. **The review did not use the trace.** S8 rested on the idea that a slip written down gives the review something to follow. The wrong duration was in plain sight and the review still called the plan correct, the same miss as `case_007` in the kept stack run. Catching it needs a check that compares each field with the instance, which is the aim of S9.
+4. **It costs more, most of all where Solution B is strongest.** Output tokens rose 19%, cost 17% and total time 12%. The review call is 10 s slower, since it reads and rewrites the extra fields. On wide windows (W 130 and over) the first call's median output tokens rose from 8.0k to 13.7k and the median time from 71 to 121 s, so the band where the LLM beats the CSP by the most loses part of that lead, and `case_020` is no longer faster than CP-SAT.
+5. **The better final count is noise.** 23 valid against 22, and no abstention, come from the review calling every plan correct: S4 broke nothing this time and S7 had nothing to do. `case_021`, which the S4 review broke in the kept stack run, was simply left alone here. With 1 to 3 cases moving between identical runs, one case is not evidence for S8.
+
+### S9 Factored duration check
+
+Built on the kept stack (Base + S1 + S2 + S4 + S7), prompt `v6`.
+
+- **Problem it targets.** A visit given the wrong length, which the whole plan review misses: `case_007` in the kept stack run (P45, 30 minutes instead of 60) and `case_010` in the S8 run (P16, the same swap). The review called both plans correct. On `case_010` the slip sits in a run of 30 minute POIs on Day 4 (P27, P16, P21, P24, P2), and P16 is the only 60 minute one among them.
+- **Trigger.** Every plan that comes out of the kept stack.
+- **What it does.** One narrow call, after Chain-of-Verification (Dhuliawala et al. 2023). The LLM gets only the POI durations and the plan's visits, listed in the order of the POI list rather than the day's sequence, so each visit lines up with its POI. For each visit it copies the listed duration, then writes end minus start, then says whether the two match; the schema fixes that order. If it marks any visit as not matching, one more call gets the full instance, the plan and the LLM's own mismatch lines, and returns a corrected itinerary, which becomes the answer. A reply that is not a plan keeps the earlier plan.
+- **What it reads.** The instance and the LLM's own output only. Code lists the plan's visits and writes the mismatch lines from the LLM's own lookup; it never compares a duration itself.
+- **Cost.** One call on every plan (about 9 s, 3.5k input and 1.5k output tokens, about $0.02), plus one fix call on flagged plans.
+- **How it is measured.** First by replay: the S9 calls alone, on the exact plans earlier runs returned, since rerunning a case makes a new plan that may not repeat the slip. Then a full clustered run against the kept stack, which must also count false alarms (a valid plan flagged and sent to a fix call).
+- **Code.** `duration_check_prompt` and `duration_fix_prompt` in `llm_solution/prompts.py`, `DURATION_CHECK_SCHEMA` in `llm_solution/schemas.py`, `check_durations` in `llm_solution/workflow.py`. Replay with `scripts/replay_duration_check.py`. Run with `--config schema_proof_verify_recheck_durations --prompt v6`.
+- **Status.** Promising, not decided. The replay fixed both failed plans and raised no false alarm on the control; the full run is still to come.
+
+### S9 replay
+
+Through the Claude API (`--client api`), same model and effort, 1 call per step. The S8 plan was cut to the `v6` fields first, so it reads as a `v6` plan with the same slip.
+
+| Plan replayed | Plan | Flagged | Check call | Fix call | Answer |
+|---|---|---|---:|---:|---|
+| `case_010`, S8 run | invalid: P16 runs 30 minutes, the POI list gives 60 | P16 | 9.8 s, 1.5k output tokens | 39 s, 4.9k | valid |
+| `case_007`, kept stack run | invalid: P45 runs 30 minutes, the POI list gives 60 | P45 | 7.5 s, 1.5k | 88 s, 12.2k | valid |
+| `case_010`, kept stack run (control) | valid | nothing | 9.0 s, 1.5k | none | valid |
+
+1. **The narrow check finds what the whole plan review missed.** All 148 lookups were correct, and in each failed plan exactly the wrong visit was flagged.
+2. **The fix call is the costly part** (39 to 88 s), but it runs only on flagged plans. In the kept stack and S8 runs that would be 2 of 48 answers, if the check flags nothing else.
+3. **No false alarm on the one valid plan tried.** One control is not a false alarm rate; the full run gives it.
+4. **API times are a little lower than CLI times**, since the API has no CLI startup.
+
+## Trade-off: Solution A against Solution B
+
+The trade-off between the CSP solver and the LLM, on correctness, speed, cost and predictability, is in [TRADEOFF.md](TRADEOFF.md).
+
 ## Files
 
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
 - `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv`, `medians.csv` (its `case` column is the size step 1 to 6, not the file number), `widths.json`, `fig_<type>.png` and `.pdf`.
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
+- `docs/timing/llm/clustered.csv`: the Base, S4 stack, kept stack and S8 runs on the clustered cases, per case (outcome, call times, tokens, first call tokens, violations), with W, total POIs and the CSP and CP-SAT times alongside. `scripts/plot_llm_windows.py` draws `fig_time_vs_size_and_window.png` and `fig_tokens_vs_size_and_window.png` from it. The raw run files are in `results/cases_v2/cli/` (not committed).
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
 
 ## Open
 
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
-- No LLM results on this set yet.
+- LLM results cover the clustered cases only; corner and uniform are being run with the kept stack.
+- S9 has been measured by replay on 3 saved plans only; its full clustered run against the kept stack is still to come.
