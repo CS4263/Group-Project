@@ -8,7 +8,6 @@ Solution A is the course's CSP backtracking solver. Every plan it returns is val
 |---|---|---|
 | Solution A | CSP solver | 1 core, median of 3 runs, on a WSL laptop with about 10 solves at once |
 | Solution B | `claude-sonnet-5-5` at low effort, through the Claude CLI | 1 run per setup, one call at a time, on a Mac; the S8 run on a second laptop. Wall time includes CLI startup |
-| CP-SAT | OR-Tools CP-SAT, 8 workers | Context only, not Solution A |
 
 Solution B was run in four setups, each one run on all 24 cases:
 
@@ -27,7 +26,6 @@ The cases are the 24 clustered cases (`case_001` to `case_024`), 4 to 7 days wit
 2. **The errors are not tied to hard cases.** 8 cases went wrong in some run, and each of them went wrong in only one of the four runs. A user cannot avoid them by spotting which cases are risky.
 3. **Speed depends on window slack, in opposite directions.** Below W = 80, Solution A is about 3.5 times faster. Above W = 130, Solution B is about 4 times faster. In between, Solution B is faster on almost every case.
 4. **On the whole set, Solution B saves about half an hour per run**: 29 to 41 minutes over 24 cases, depending on the setup. That is about 17 minutes saved for each answer the user cannot rely on.
-5. **CP-SAT beats both** on 22 of 24 cases. The trade-off is between the LLM and backtracking search, not between the LLM and the best classical tool.
 
 ## Correctness
 
@@ -71,12 +69,12 @@ S9, a factored duration check, caught and fixed both wrong visit lengths when re
 
 Median seconds per case:
 
-| W | Cases | Solution A | Base | S4 stack | Kept stack | S8 stack | CP-SAT |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Under 80 (tight) | 6 | 92 | 345 | 454 | 320 | 336 | 0.3 |
-| 80 to 130 | 13 | 188 | 155 | 131 | 125 | 150 | 3.3 |
-| 130 and over (wide) | 5 | 294 | 78 | 79 | 71 | 121 | 61.1 |
-| All | 24 | 211 | 162 | 137 | 155 | 165 | 2.8 |
+| W | Cases | Solution A | Base | S4 stack | Kept stack | S8 stack |
+|---|---:|---:|---:|---:|---:|---:|
+| Under 80 (tight) | 6 | 92 | 345 | 454 | 320 | 336 |
+| 80 to 130 | 13 | 188 | 155 | 131 | 125 | 150 |
+| 130 and over (wide) | 5 | 294 | 78 | 79 | 71 | 121 |
+| All | 24 | 211 | 162 | 137 | 155 | 165 |
 
 Valid plans faster than Solution A:
 
@@ -128,7 +126,6 @@ Solution A's total is 6,917 s (1.9 hours) for the 24 cases.
 | Solution B, S4 stack | $9.54 | $0.43 | 235 s |
 | Solution B, kept stack | $8.51 | $0.39 | 203 s |
 | Solution B, S8 stack | $9.95 | $0.43 | 217 s |
-| CP-SAT | 8 workers for 8 minutes, no fee | | 20 s |
 
 - **The safeguards cost 7 to 25% more** than Base, mostly in output tokens. The review (S4) resends the instance, which adds input tokens, and S8's written out fields add output tokens.
 - **S9 adds about $0.02 and 9 s per case** for the check, plus a fix call (39 to 88 s in the replay) on flagged plans.
@@ -156,10 +153,6 @@ A user of Solution B can predict neither the wait for a given case nor whether i
 2. **No safeguard closes the gap to Solution A.** Each one reads only the instance and the LLM's own output, so each can miss. The whole plan review (S4) both fixed and broke plans across runs.
 3. **A checker would close the gap, but the research rules it out.** Solution A's own checker could test each LLM plan and fall back to Solution A when it fails. That gives the guarantee back, at the cost of Solution A's time on the failed cases. It is the LLM-Modulo design (Kambhampati et al. 2024), and it measures a hybrid, not what the LLM can do on its own.
 
-## Context: CP-SAT
-
-CP-SAT, with 8 workers, beat Solution B on 22 of 24 cases (all but `case_017` and `case_020`) and was faster than the CSP on all 24. Its median is 2.8 s against Solution A's 211 s and Solution B's 155 s. On the wide window cases, where the CSP is slowest, CP-SAT also slows down (31 to 203 s), which is the only place Solution B beats it.
-
 ## When each solution is the better choice
 
 | Situation | Better choice | Why |
@@ -169,7 +162,6 @@ CP-SAT, with 8 workers, beat Solution B on 22 of 24 cases (all but `case_017` an
 | The case may be impossible | Solution A | It can prove there is no valid plan; Solution B can only claim it |
 | The same answer is needed each time | Solution A | Solution B gives a different plan each run |
 | Wide windows on large cases, and a wrong answer is cheap or will be checked | Solution B | 3 to 5 times faster, and its time does not grow with size |
-| A modern constraint solver is available | CP-SAT | Faster than both on 22 of 24 cases, and always valid |
 
 ## Not yet covered
 
