@@ -420,6 +420,37 @@ def duration_reply(*mismatched):
     return reply({"visits": visits})
 
 
+@pytest.mark.parametrize("flagged", [False, True])
+def test_focused_duration_config_checks_without_review_or_checker(flagged, monkeypatch):
+    def unexpected_check(*args, **kwargs):
+        pytest.fail("The focused workflow must not consult the external checker")
+
+    monkeypatch.setattr("llm_solution.workflow.check", unexpected_check)
+    texts = [reply(SHORT_P3), duration_reply("P3") if flagged else duration_reply()]
+    if flagged:
+        texts.append(reply(VALID))
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_durations"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (VALID if flagged else SHORT_P3)
+    assert result.abstain_reason is None
+    assert [a["role"] for a in result.attempts] == (
+        ["plan", "duration_check", "duration_fix"] if flagged else ["plan", "duration_check"])
+
+
+@pytest.mark.parametrize("proven", [False, True])
+def test_focused_duration_config_retries_only_unproven_claims(proven):
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P3"],
+             "proof_kind": "capacity_bound" if proven else None, "proven": proven}
+    texts = [reply(claim)] if proven else [reply(claim), reply(VALID), duration_reply()]
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_durations"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (claim if proven else VALID)
+    assert [a["role"] for a in result.attempts] == (
+        ["plan"] if proven else ["plan", "unproven", "duration_check"])
+
+
 def test_duration_check_fixes_a_flagged_visit():
     ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
     result, client = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply("P3"), reply(VALID)])

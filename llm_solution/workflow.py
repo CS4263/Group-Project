@@ -43,6 +43,7 @@ CONFIGS = {
     "all": Config(structured=True, checker="retry", self_verify=True, samples=5),
     "schema_retry_improve": Config(structured=True, checker="retry", improve_rounds=1),
     "schema_proof": Config(structured=True, proof_retry=True),
+    "schema_proof_durations": Config(structured=True, proof_retry=True, duration_check=True),
     "schema_proof_verify": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1),
     "schema_proof_verify_recheck": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1,
                                           recheck_flagged=True),
