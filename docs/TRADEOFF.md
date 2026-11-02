@@ -2,6 +2,26 @@
 
 Solution A is the course's CSP backtracking solver. Every plan it returns is valid, by construction. Solution B is the LLM planner, which writes the whole itinerary itself and comes with no guarantee. This document weighs the two on correctness, speed, cost and predictability, and says when each one is the better choice.
 
+## Updated API results and improved CSP comparison
+
+The last safeguard candidate, **Base + combined S1 + S9 + S10**, returned **23 valid answers out of 24 (95.8%)**, one invalid answer and no abstentions or infeasibility claims. The run used `schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort through the API. See [STATUS_v2.md](STATUS_v2.md#s10-clustered-results) and [per-case data](timing/llm/s10_clustered.csv).
+
+All 23 valid plans were valid before the checks, and all 24 final answers were unchanged from generation. S9 and S10 flagged nothing and made no repairs. The result therefore does not establish that S10 improves correctness. The remaining failure, `case_016`, waits one minute between arrival and visit start at P44; neither check verifies travel-derived arrival.
+
+Median workflow time was 157.6 s and total model-call time was 5,189.8 s. S9 and S10 added 624.8 s, of which S10 contributed 428.8 s (17.9 s per case), without an observed correction. The focused S1 + S9 run had 21 valid answers and a lower median of 140.1 s, but a higher total call time of 6,035.8 s. Different generated plans prevent attributing these differences to the added safeguard.
+
+The improved local CSP changes the speed comparison. Its three cases initially reported as 60-second timeouts were subsequently run to completion and validated:
+
+| Case | Local CSP seconds | S10 stack seconds | Faster valid answer |
+|---|---:|---:|---|
+| `case_011` | 334.3 | 118.4 | LLM |
+| `case_023` | 112.1 | 232.3 | CSP |
+| `case_024` | 212.5 | 141.1 | LLM |
+
+These are single runs, not repeated estimates. Timeout is failure to finish within a limit, not a measured solve time. A full comparison with the improved CSP across all 72 cases remains outstanding.
+
+**Scope of the historical analysis below:** the tables and speed claims below use the older WSL CSP medians and four CLI LLM runs. They remain evidence about those recorded configurations, not current speed guarantees against the improved local solver. In particular, the earlier wide-window advantage must be reassessed against the improved solver before presenting it as a final conclusion.
+
 ## Data
 
 | | What it is | How it was timed |
@@ -170,4 +190,4 @@ A user of Solution B can predict neither the wait for a given case nor whether i
 3. **Same machine.** Solution A was timed on a WSL laptop with about 10 solves at once, Solution B on a Mac through the CLI, and the S8 run on a second laptop.
 4. **Run to run noise.** The repeat runs, planned after all safeguard runs, will give confidence intervals and the share of cases valid in every run.
 5. **Slack as the cause.** W rises with size in this set (Spearman +0.70); a sweep of W on fixed instances would show whether slack itself drives Solution B's time.
-6. **S9.** Its effect here comes from a replay on 2 failed plans and 1 valid plan, not from a full run.
+6. **Incremental S10 benefit.** The API run above is complete, but no S10 repair was triggered. Its ability to detect and repair targeted failures still needs direct evidence; full S9 run findings are recorded in STATUS_v2.md.

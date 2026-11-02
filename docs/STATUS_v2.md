@@ -381,7 +381,7 @@ Score the first plan, S4 revision and S9 result separately. Record corrections, 
 
 ### S10 Focused temporal consistency verification
 
-**Final safeguard candidate:** Base + combined S1 + S9 + S10, config `schema_proof_durations_temporal`, prompt `v6`. S4/S7 are disabled. Implemented and tested, not yet evaluated with the API; no improvement is claimed.
+**Final safeguard candidate:** Base + combined S1 + S9 + S10, config `schema_proof_durations_temporal`, prompt `v6`. S4/S7 are disabled. The API clustered run is complete: 23 of 24 valid, with no repairs triggered. This is the final safeguard candidate, not yet a confirmed final-stack selection; see the results below.
 
 - **Risk targeted:** opening/closing violations left in the focused S9 run (`case_017`, `case_019`) and duration errors missed by forward duration checking. In the S4 + S9 run, S9 reported a 60-minute visit length for `case_003`'s actual 30-minute P31 visit, motivating a backward consistency check.
 - **Research basis:** an adaptation inspired by [Self-Verification](https://arxiv.org/abs/2212.09561) and [Chain-of-Verification](https://arxiv.org/abs/2309.11495). The combined method is not a reproduction of either paper or an established state-of-the-art result on this task.
@@ -392,6 +392,42 @@ Score the first plan, S4 revision and S9 result separately. Record corrections, 
 - **Limits:** S10 does not independently check travel-derived arrival, coverage, ordering or rest. It cannot recover a truncated generation. Its own arithmetic and window judgments can be wrong, and its repair can damage other constraints. It overlaps with S9; the additional benefit must justify its cost.
 - **Implementation:** `TEMPORAL_CHECK_SCHEMA`, `temporal_check_prompt`, `temporal_fix_prompt` and `Planner.check_temporal`. Check/repair attempts use `temporal_check_v1`; existing generation prompts and S9 prompts are unchanged. Tests cover each flag, no-flag behavior, no checker feedback, repair fallback, closed-day source data, repeated visits, using the S9 repair, skipping claims and the six-call bound.
 - **Evaluation:** compare the new clustered run with S1 + S9, scoring the same plan before and after S10 to count fixes, damage, missed errors and false alarms. Report final valid completion, invalid answers, infeasibility claims, latency and tokens. Cross-run differences also include generation variability. This is the last planned safeguard addition; select the final stack from evidence before proceeding to the other graph types and slack analysis.
+
+### S10 clustered results
+
+One API run per clustered case, `schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort. Per-case outcomes, call timings and tokens are in [s10_clustered.csv](timing/llm/s10_clustered.csv); raw attempts are in `results/cases_v2/api/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6/`.
+
+| Measure | Result |
+|---|---:|
+| Initial plans valid | 23 of 24 |
+| Final plans valid | 23 of 24 (95.8%) |
+| Invalid / abstained / false infeasible | 1 / 0 / 0 |
+| Answers unchanged from initial generation | 24 of 24 |
+| Calls | 72, exactly 3 per case |
+| S1 retries / S9 repairs / S10 repairs | 0 / 0 / 0 |
+| Median workflow time | 157.6 s |
+| Median workflow time among valid answers | 174.2 s |
+| Total model-call time | 5,189.8 s |
+| Input / output tokens | 855,797 / 760,619 |
+
+**The remaining failure is outside these checks.** In `case_016`, Day 1, travel from P4 ends at P44 at minute 697, but the visit starts at 698. That minute of waiting is forbidden. The visit duration and opening-hours checks pass; neither safeguard computes travel-derived arrival. The error was already in the initial plan and remained in the final answer.
+
+**No observed correction or damage.** S9 and S10 each ran 24 times and raised no flags. All 24 final answers are identical to the first plans. Thus 95.8% is the observed performance of this run, not evidence that adding S10 caused the higher valid count. The run demonstrates preservation of these plans without false alarms, but does not exercise S10's detection or repair on a targeted violation.
+
+**Measured overhead:** generation took 4,565.0 s, S9 checks 196.1 s and S10 checks 428.8 s. S10 averaged 17.9 s per case; both checks together added 624.8 s, about 12.0% of total call time. S10 provided no demonstrated correctness gain for this cost in this run.
+
+| API configuration, one run on 24 cases | Valid | Invalid plans | False infeasible | Abstained | Median workflow seconds | Total call seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| Combined S1 + S9 | 21 | 3 | 0 | 0 | 140.1 | 6,035.8 |
+| Combined S1 + S4 + S9 | 19 | 4 | 1 | 0 | 184.6 | 6,129.7 |
+| Combined S1 + S4 + S7 + S9 | 18 | 0 | 0 | 6 | 181.7 | 5,152.0 |
+| Combined S1 + S9 + S10 | 23 | 1 | 0 | 0 | 157.6 | 5,189.8 |
+
+These runs generated different initial plans. Neither the valid-count improvement nor the lower total time against focused S9 can be attributed to S10: within this run it only added a check and left every answer unchanged.
+
+**Against the improved local CSP:** the completed local runs of `solution.py` found valid plans in 334.300 s (`case_011`), 112.141 s (`case_023`) and 212.480 s (`case_024`). The S10 stack returned valid answers in 118.4 s, 232.3 s and 141.1 s respectively, faster on cases 11 and 24 and slower on case 23. These are single-run comparisons; the earlier 60-second timeouts are not solve times. The older WSL CSP medians in the historical comparison are not interchangeable with these improved local timings.
+
+**Selection status:** promising observed completion, but incremental S10 effectiveness is unproven. Await the matching Base and combined-S1 results before freezing the final stack. If assessing targeted effectiveness, replay S10 on saved duration/window violations and valid controls, reporting those as development examples. No further safeguard addition is planned. Corner/uniform evaluation and the controlled slack sweep remain outstanding.
 
 ## Evaluation plan for `feat/llm-runs-v2`
 
@@ -420,7 +456,7 @@ After selecting the final stack, test the slack hypothesis with a controlled swe
 
 ### Next runs and implementation checklist
 
-The other group members own the API Base and combined S1/S2 runs. Our focused `schema_proof_durations` run is complete. The S1 + S4 + S9 run is also complete. The next and last safeguard candidate is `schema_proof_durations_temporal` (Base + combined S1 + S9 + S10, without S4/S7). Existing S1/S2 labels remain in earlier results for traceability.
+The other group members own the API Base and combined S1/S2 runs. Our focused `schema_proof_durations` run is complete. The S1 + S4 + S9 run is also complete. The last safeguard candidate, `schema_proof_durations_temporal` (Base + combined S1 + S9 + S10, without S4/S7), has also completed its clustered run; compare results and select the final stack. Existing S1/S2 labels remain in earlier results for traceability.
 
 Use `--client api --model claude-sonnet-5-5 --effort low` for new comparisons, and distinct output folders so the evaluator's resume behavior does not reuse results from a different setup.
 
@@ -462,7 +498,7 @@ python3 -m llm_solution.evaluate --client api \
 ```
 
 - [x] Implement and test S10 after S9, with S4/S7 disabled and one bounded repair.
-- [ ] Run the final safeguard candidate on clustered (user starts the API evaluation):
+- [x] Run the final safeguard candidate on clustered: 23 valid, 1 invalid; no retry or repair calls.
 
 ```bash
 python3 -m llm_solution.evaluate --client api \
@@ -487,6 +523,7 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
 - `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv`, `medians.csv` (its `case` column is the size step 1 to 6, not the file number), `widths.json`, `fig_<type>.png` and `.pdf`.
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
+- `docs/timing/llm/s10_clustered.csv`: per-case S10 API results, call timings and token counts; raw attempts remain in the ignored `results/cases_v2/api/` folder.
 - `docs/timing/llm/clustered.csv`: the Base, S4 stack, kept stack and S8 runs on the clustered cases, per case (outcome, call times, tokens, first call tokens, violations), with W, total POIs and the CSP and CP-SAT times alongside. `scripts/plot_llm_windows.py` draws `fig_time_vs_size_and_window.png` and `fig_tokens_vs_size_and_window.png` from it. The raw run files are in `results/cases_v2/cli/` (not committed).
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
 
@@ -495,4 +532,4 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
 - Completed current-set LLM results cover clustered cases only; Base and selected-stack runs on corner and uniform are listed in the evaluation plan.
-- S9 remains experimental. The S1 + S4 + S9 run is complete; detailed analysis, the S10 evaluation and final-stack selection remain pending.
+- The S10 clustered run is complete: 23 valid, 1 invalid, with all initial plans unchanged. Matching Base/combined-S1 comparisons, final-stack selection, corner/uniform evaluation and the slack sweep remain pending. S10 detection and repair were not exercised in this run.
