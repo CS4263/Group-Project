@@ -1,0 +1,7 @@
+case,group,source_sha256,valid_before,valid_after,flagged_visits,calls,wall_s,input_tokens,output_tokens,before_violations,after_violations
+case_003,boundary_control,7c55312996b89f8cd5d9705b396acc024558926980bffa2421744ada5b88e065,True,True,,1,16.598873709000145,9692,3299,,
+case_004,boundary_control,6fca1621075114f6197816dfdcbe6843c8fc57cba7ce97c41dd8204aa70b460a,True,True,,1,15.911211832999925,9691,3298,,
+case_011,targeted_failure,56db33a5f34c7f961689ef4bd89f071b56b62895e9252942ac1ca0fe8d2fdbba,False,False,,1,18.203038874999947,10570,3666,"Day 5: P10 closes at minute 752, but the visit ends at minute 772.","Day 5: P10 closes at minute 752, but the visit ends at minute 772."
+case_016,targeted_failure,a4cb2d546964d6be27220e34b3539b54ff7af56ee70b2b7a75d88be196540261,False,False,P54,2,80.53931783300004,36011,11890,"Day 4: the traveller arrives at P54 at minute 696, before it opens at minute 698.; Day 4: the visit to P54 starts at minute 696, before it opens at minute 698.; Day 6: P38 starts at minute 928, but the traveller only arrives at minute 929.","Day 6: P38 starts at minute 928, but the traveller only arrives at minute 929."
+case_017,larger_margin_control,a89437db37f72121736f76d68dd77c472e539a13b0ef65f1eabc804b28b5e92b,True,True,,1,18.867154624999785,11354,4066,,
+case_018,larger_margin_control,af1ed2293802d3fd584326feaaac7a13ed17fba877fd6293e1878a1a25a12ebf,True,True,,1,19.420204584000203,11353,4065,,

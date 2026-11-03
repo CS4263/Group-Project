@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from . import prompts
 from .checker import check
 from .parser import parse_response
-from .schemas import (CODE_TIMES_ITINERARY_SCHEMA, DURATION_CHECK_SCHEMA, ITINERARY_SCHEMA, duration_schema, planner_view,
+from .schemas import (CODE_TIMES_ITINERARY_SCHEMA, DURATION_CHECK_SCHEMA, ITINERARY_SCHEMA, TEMPORAL_CHECK_SCHEMA, duration_schema, planner_view,
                       proof_schema, verify_schema, worked_schema)
 from .timing import expand
 
@@ -29,6 +29,7 @@ class Config:
     verify_rounds: int = MAX_ROUNDS  # cap on self verification rounds
     recheck_flagged: bool = False  # S7: a plan the review calls incorrect is reviewed again; still incorrect means no answer
     duration_check: bool = False  # S9: the LLM checks each visit's length against the POI list, then fixes what it flags
+    temporal_check: bool = False  # S10: backward duration and opening-hours checks, followed by at most one fix
 
 
 CONFIGS = {
@@ -43,7 +44,12 @@ CONFIGS = {
     "all": Config(structured=True, checker="retry", self_verify=True, samples=5),
     "schema_retry_improve": Config(structured=True, checker="retry", improve_rounds=1),
     "schema_proof": Config(structured=True, proof_retry=True),
+    "schema_proof_durations": Config(structured=True, proof_retry=True, duration_check=True),
+    "schema_proof_durations_temporal": Config(structured=True, proof_retry=True, duration_check=True,
+                                               temporal_check=True),
     "schema_proof_verify": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1),
+    "schema_proof_verify_durations": Config(structured=True, proof_retry=True, self_verify=True,
+                                            verify_rounds=1, duration_check=True),
     "schema_proof_verify_recheck": Config(structured=True, proof_retry=True, self_verify=True, verify_rounds=1,
                                           recheck_flagged=True),
     "schema_proof_verify_recheck_durations": Config(structured=True, proof_retry=True, self_verify=True,
@@ -118,12 +124,14 @@ class Planner:
         schema = verify_schema(itinerary_schema) if reviews else itinerary_schema
         if role == "duration_check":
             schema = DURATION_CHECK_SCHEMA
+        if role == "temporal_check":
+            schema = TEMPORAL_CHECK_SCHEMA
         response = self.client.call(prompts.system_prompt(cfg.prompt, cfg.code_times), user,
                                     schema if cfg.structured else None)
         obj, error = (None, f"Model call failed: {response.error}") if response.error \
             else parse_response(response.text, response.structured)
         raw = obj
-        if cfg.code_times and obj is not None:
+        if cfg.code_times and obj is not None and role != "temporal_check":
             if reviews:
                 if isinstance(obj.get("revised"), dict):
                     revised, error = expand(instance, obj["revised"])
@@ -133,6 +141,8 @@ class Planner:
         version = self.prompt_version + (f"+{prompts.IMPROVE_VERSION}" if role == "improve" else "")
         if role in ("duration_check", "duration_fix"):
             version += f"+{prompts.DURATION_CHECK_VERSION}"
+        if role in ("temporal_check", "temporal_fix"):
+            version += f"+{prompts.TEMPORAL_CHECK_VERSION}"
         attempts.append({"role": role, "sample": sample, "prompt_version": version,
                          "response": response.to_dict(), "raw": raw, "parsed": obj, "parse_error": error})
         return obj, error, response.text
@@ -176,6 +186,9 @@ class Planner:
         if self.config.duration_check and is_plan(obj):
             obj = self.check_durations(instance, attempts, sample, obj)
 
+        if self.config.temporal_check and is_plan(obj):
+            obj = self.check_temporal(instance, attempts, sample, obj)
+
         if self.config.checker == "retry":
             for _ in range(MAX_ROUNDS):
                 if is_infeasible_claim(obj):
@@ -218,6 +231,20 @@ class Planner:
             return plan
         fixed, _, _ = self.ask(instance, attempts, "duration_fix", sample,
                                prompts.duration_fix_prompt(instance, self.config.prompt, plan, mismatched, structured))
+        return fixed if is_plan(fixed) else plan
+
+    def check_temporal(self, instance: dict, attempts: list[dict], sample: int, plan: dict) -> dict:
+        """S10 routes only the model's flags; no programmatic time or window comparison."""
+        structured = self.config.structured
+        found, _, _ = self.ask(instance, attempts, "temporal_check", sample,
+                               prompts.temporal_check_prompt(instance, plan, structured))
+        visits = found.get("visits") if isinstance(found, dict) else None
+        flagged = [v for v in visits or [] if isinstance(v, dict)
+                   and (v.get("duration_matches") is False or v.get("window_matches") is False)]
+        if not flagged:
+            return plan
+        fixed, _, _ = self.ask(instance, attempts, "temporal_fix", sample,
+                               prompts.temporal_fix_prompt(instance, self.config.prompt, plan, flagged, structured))
         return fixed if is_plan(fixed) else plan
 
     def run(self, instance: dict) -> WorkflowResult:

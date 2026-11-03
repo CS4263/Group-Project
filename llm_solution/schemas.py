@@ -192,3 +192,26 @@ DURATION_CHECK_SCHEMA = {
     "required": ["visits"],
     "additionalProperties": False,
 }
+
+
+TEMPORAL_CHECK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "visits": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "poi": {"type": "string"}, "day": {"type": "integer"}, "stop": {"type": "integer"},
+                "listed_duration": {"type": "integer"},
+                "open": {"type": ["integer", "null"]}, "close": {"type": ["integer", "null"]},
+                "start": {"type": "integer"}, "end": {"type": "integer"},
+                "implied_start": {"type": "integer"},
+                "duration_matches": {"type": "boolean"}, "window_matches": {"type": "boolean"},
+            },
+            "required": ["poi", "day", "stop", "listed_duration", "open", "close", "start", "end",
+                         "implied_start", "duration_matches", "window_matches"],
+            "additionalProperties": False,
+        }},
+    },
+    "required": ["visits"],
+    "additionalProperties": False,
+}

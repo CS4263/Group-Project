@@ -420,6 +420,58 @@ def duration_reply(*mismatched):
     return reply({"visits": visits})
 
 
+@pytest.mark.parametrize("flagged", [False, True])
+def test_focused_duration_config_checks_without_review_or_checker(flagged, monkeypatch):
+    def unexpected_check(*args, **kwargs):
+        pytest.fail("The focused workflow must not consult the external checker")
+
+    monkeypatch.setattr("llm_solution.workflow.check", unexpected_check)
+    texts = [reply(SHORT_P3), duration_reply("P3") if flagged else duration_reply()]
+    if flagged:
+        texts.append(reply(VALID))
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_durations"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (VALID if flagged else SHORT_P3)
+    assert result.abstain_reason is None
+    assert [a["role"] for a in result.attempts] == (
+        ["plan", "duration_check", "duration_fix"] if flagged else ["plan", "duration_check"])
+
+
+@pytest.mark.parametrize("proven", [False, True])
+def test_focused_duration_config_retries_only_unproven_claims(proven):
+    claim = {"status": "infeasible", "days": None, "reason": "x", "conflict_pois": ["P3"],
+             "proof_kind": "capacity_bound" if proven else None, "proven": proven}
+    texts = [reply(claim)] if proven else [reply(claim), reply(VALID), duration_reply()]
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_durations"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (claim if proven else VALID)
+    assert [a["role"] for a in result.attempts] == (
+        ["plan"] if proven else ["plan", "unproven", "duration_check"])
+
+
+@pytest.mark.parametrize("flagged", [False, True])
+def test_review_duration_config_checks_revision_without_recheck(flagged, monkeypatch):
+    def unexpected_check(*args, **kwargs):
+        pytest.fail("The review and duration workflow must not consult the external checker")
+
+    monkeypatch.setattr("llm_solution.workflow.check", unexpected_check)
+    review = {"verdict": "incorrect", "issues": ["P3 missing"], "revised": SHORT_P3}
+    texts = [reply(BROKEN), reply(review), duration_reply("P3") if flagged else duration_reply()]
+    if flagged:
+        texts.append(reply(VALID))
+    client = FakeClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_verify_durations"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (VALID if flagged else SHORT_P3)
+    assert result.abstain_reason is None
+    assert "960 to 990" in client.prompts[2]
+    assert [a["role"] for a in result.attempts] == (
+        ["plan", "verify", "duration_check", "duration_fix"] if flagged
+        else ["plan", "verify", "duration_check"])
+
+
 def test_duration_check_fixes_a_flagged_visit():
     ok = {"verdict": "correct", "issues": [], "revised": SHORT_P3}
     result, client = run_duration_check([reply(SHORT_P3), reply(ok), duration_reply("P3"), reply(VALID)])
@@ -466,3 +518,96 @@ def test_duration_check_schema_orders_the_lookup_before_the_visit_length():
     visit = DURATION_CHECK_SCHEMA["properties"]["visits"]["items"]
     assert list(visit["properties"]) == ["poi", "listed_duration", "visit_length", "match"]
     assert visit["required"] == list(visit["properties"]) and visit["additionalProperties"] is False
+
+
+def temporal_reply(duration_matches=True, window_matches=True):
+    return reply({"visits": [{"poi": "P3", "day": 2, "stop": 1, "listed_duration": 60,
+                              "open": 960, "close": 1100, "start": 960, "end": 990,
+                              "implied_start": 930, "duration_matches": duration_matches,
+                              "window_matches": window_matches}]})
+
+
+@pytest.mark.parametrize("duration_matches,window_matches", [(False, True), (True, False), (False, False), (True, True)])
+def test_temporal_check_routes_only_model_flags(duration_matches, window_matches, monkeypatch):
+    from llm_solution.schemas import TEMPORAL_CHECK_SCHEMA
+
+    def unexpected_check(*args, **kwargs):
+        pytest.fail("S10 must not consult the external checker")
+
+    monkeypatch.setattr("llm_solution.workflow.check", unexpected_check)
+    flagged = not (duration_matches and window_matches)
+    texts = [reply(SHORT_P3), duration_reply(), temporal_reply(duration_matches, window_matches)]
+    if flagged:
+        texts.append(reply(VALID))
+
+    class SchemaClient(FakeClient):
+        def call(self, system, user, json_schema=None):
+            if len(self.prompts) == 2:
+                assert json_schema == TEMPORAL_CHECK_SCHEMA
+            return super().call(system, user, json_schema)
+
+    client = SchemaClient(texts)
+    config = dataclasses.replace(CONFIGS["schema_proof_durations_temporal"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == (VALID if flagged else SHORT_P3)
+    assert result.abstain_reason is None
+    roles = ["plan", "duration_check", "temporal_check"] + (["temporal_fix"] if flagged else [])
+    assert [a["role"] for a in result.attempts] == roles
+    assert all(a["prompt_version"] == f"v6+{prompts.TEMPORAL_CHECK_VERSION}" for a in result.attempts[2:])
+
+
+@pytest.mark.parametrize("fix", ["not JSON", reply({"status": "infeasible", "days": None})])
+def test_temporal_failed_fix_keeps_previous_plan(fix):
+    client = FakeClient([reply(SHORT_P3), duration_reply(), temporal_reply(False), fix])
+    config = dataclasses.replace(CONFIGS["schema_proof_durations_temporal"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == SHORT_P3
+    assert len(result.attempts) == 4 and result.abstain_reason is None
+
+
+def test_temporal_check_sees_s9_repair_and_caps_total_calls():
+    claim = {"status": "infeasible", "days": None, "reason": "unproven", "proof_kind": None, "proven": False}
+    client = FakeClient([reply(claim), reply(SHORT_P3), duration_reply("P3"), reply(VALID),
+                         temporal_reply(window_matches=False), reply(VALID)])
+    config = dataclasses.replace(CONFIGS["schema_proof_durations_temporal"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == VALID
+    assert [a["role"] for a in result.attempts] == [
+        "plan", "unproven", "duration_check", "duration_fix", "temporal_check", "temporal_fix"]
+    assert '"end": 1020' in client.prompts[4]  # S9's repair, not the first plan's 990
+
+
+def test_temporal_check_skips_infeasibility_claim():
+    claim = {"status": "infeasible", "days": None, "reason": "x", "proof_kind": "capacity_bound", "proven": True}
+    client = FakeClient([reply(claim)])
+    config = dataclasses.replace(CONFIGS["schema_proof_durations_temporal"], prompt="v6")
+    result = Planner(client, config).run(INSTANCE)
+    assert result.returned == claim and len(result.attempts) == 1
+
+
+def test_temporal_prompt_preserves_source_hours_and_repeated_visits():
+    instance = copy.deepcopy(INSTANCE)
+    instance["pois"][0]["hours"][0] = None
+    plan = copy.deepcopy(VALID)
+    plan["days"][0]["stops"].append(copy.deepcopy(plan["days"][0]["stops"][0]))
+    text = prompts.temporal_check_prompt(instance, plan, True)
+    assert '"day": 1, "window": null' in text
+    assert '"stop": 3' in text
+    assert '"implied_start": 930' not in text  # no computed answer supplied
+    assert '"minutes"' not in text  # no travel matrix in this focused check
+    assert "Equality at the boundaries is allowed" in text
+
+
+def test_temporal_fix_quotes_model_findings_unchanged():
+    flagged = [{"poi": "P3", "listed_duration": 45, "implied_start": 945, "duration_matches": False}]
+    text = prompts.temporal_fix_prompt(INSTANCE, "v6", SHORT_P3, flagged, True)
+    assert json.dumps(flagged) in text
+
+
+def test_temporal_schema_requires_lookups_before_verdicts():
+    from llm_solution.schemas import TEMPORAL_CHECK_SCHEMA
+    visit = TEMPORAL_CHECK_SCHEMA["properties"]["visits"]["items"]
+    assert visit["required"] == list(visit["properties"])
+    assert visit["required"][-3:] == ["implied_start", "duration_matches", "window_matches"]
+    assert visit["properties"]["open"]["type"] == ["integer", "null"]
+    assert visit["additionalProperties"] is False

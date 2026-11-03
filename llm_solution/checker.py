@@ -47,6 +47,8 @@ def check_structure(instance: dict, plan) -> list[Violation]:
         if not isinstance(day, dict) or not isinstance(day.get("stops"), list):
             out.append(Violation("format", f"Day {d}: each day needs a 'stops' list."))
             continue
+        if any(key not in day for key in ("depart", "return", "rest")):
+            out.append(Violation("format", f"Day {d}: 'depart', 'return' and 'rest' fields are required."))
         for s in day["stops"]:
             if not (isinstance(s, dict) and isinstance(s.get("poi"), str) and is_int(s.get("start")) and is_int(s.get("end"))):
                 out.append(Violation("format", f"Day {d}: every stop needs 'poi' (string), 'start' and 'end' (integers)."))
@@ -54,6 +56,14 @@ def check_structure(instance: dict, plan) -> list[Violation]:
         if day["stops"]:
             if not (is_int(day.get("depart")) and is_int(day.get("return"))):
                 out.append(Violation("format", f"Day {d}: a day with visits needs integer 'depart' and 'return'."))
+        else:
+            times = [day.get("depart"), day.get("return")]
+            if any(t is not None and not is_int(t) for t in times):
+                out.append(Violation("format", f"Day {d}: empty-day times must be null or integers."))
+            elif any(t is not None and not 0 <= t <= 1440 for t in times):
+                out.append(Violation("day_bounds", f"Day {d}: empty-day times must be within 0 to 1440."))
+            elif all(t is not None for t in times) and times[1] < times[0]:
+                out.append(Violation("time_mismatch", f"Day {d}: return cannot precede departure."))
         rest = day.get("rest")
         if rest is not None and not (isinstance(rest, dict) and isinstance(rest.get("after"), str)
                                      and is_int(rest.get("start")) and is_int(rest.get("end"))):
