@@ -110,7 +110,7 @@ Seconds:
 
 ## LLM solution
 
-Clustered cases (`case_001` to `case_024`); the evaluation plan below specifies Base and final-stack runs on corner and uniform. Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings. The S8 run was made on a second laptop (see [S8 results](#s8-results)).
+Clustered cases (`case_001` to `case_024`), except [Selected stack on corner and uniform](#selected-stack-on-corner-and-uniform), which covers `case_025` to `case_072`; the evaluation plan below also specifies API Base runs on corner and uniform. Model `claude-sonnet-5-5` at low effort, called through the Claude CLI (`--client cli`) with tools off and an empty working folder, one call at a time, 1 run per case. Time = wall time of the whole workflow, including CLI startup. Machine: a Mac, not the laptop used for the CSP and CP-SAT timings. The S8 run was made on a second laptop (see [S8 results](#s8-results)).
 
 Setups:
 
@@ -429,7 +429,7 @@ These runs generated different initial plans. Neither the valid-count improvemen
 
 **Against the improved local CSP:** the completed local runs of `solution.py` found valid plans in 334.300 s (`case_011`), 112.141 s (`case_023`) and 212.480 s (`case_024`). The S10 stack returned valid answers in 118.4 s, 232.3 s and 141.1 s respectively, faster on cases 11 and 24 and slower on case 23. These are single-run comparisons; the earlier 60-second timeouts are not solve times. The older WSL CSP medians in the historical comparison are not interchangeable with these improved local timings.
 
-**Selection status:** this full run shows 23/24 valid completion but no corrections attributable to S9/S10. The six-plan replay below supplies separate targeted repair evidence. Selection weighs both constraint-level risk reduction and fully valid completion against overhead; perfect correctness is not required. No further safeguard addition is planned. Corner/uniform evaluation and the controlled slack sweep remain outstanding.
+**Selection status:** this full run shows 23/24 valid completion but no corrections attributable to S9/S10. The six-plan replay below supplies separate targeted repair evidence. Selection weighs both constraint-level risk reduction and fully valid completion against overhead; perfect correctness is not required. No further safeguard addition is planned. The selected stack's corner/uniform run is recorded in [Selected stack on corner and uniform](#selected-stack-on-corner-and-uniform); API Base on those sets and the controlled slack sweep remain outstanding.
 
 ### Six-plan S10 replay selection
 
@@ -490,6 +490,55 @@ The rationale is targeted protection rather than an established increase in over
 The simpler combined-S1 configuration remains the efficiency comparator: it matched the selected stack's 23/24 valid count using one call rather than three and fewer tokens. The selected stack accepts additional overhead for the demonstrated targeted repair capabilities. In the full S10 run, S9/S10 added 624.8 s and changed no answers, so the 23/24 result cannot be attributed to their checks. Neither stack's residual travel/waiting error is covered by those checks. The larger stack's lower median latency comes from different initial generations and execution conditions, not evidence that adding verification accelerates generation.
 
 Freeze this configuration for the corner/uniform comparison and report both whole-plan and constraint-level outcomes. Retaining a safeguard does not establish that every added stage improves overall accuracy; continued evaluation must include missed errors, false alarms, introduced violations and cost.
+
+### Selected stack on corner and uniform
+
+One API run per case of the selected stack (`schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort) on corner (`case_025` to `case_048`) and uniform (`case_049` to `case_072`), one case at a time on the Mac. The corner run was interrupted during `case_048` when the laptop went to sleep, then resumed; `case_048` was run again from the start and no saved case was affected. Per-case W, first-plan outcome, seconds per stage, tokens and violations are in [final_stack_corner_uniform.csv](timing/llm/final_stack_corner_uniform.csv). Raw attempts are in `results/cases_v2/api/corner/` and `results/cases_v2/api/uniform/`, each under `schema_proof_durations_temporal_claude-sonnet-5-5_low_v6/`.
+
+| Measure | Clustered | Corner | Uniform | All 72 |
+|---|---:|---:|---:|---:|
+| First plans valid | 23 of 24 | 17 of 24 | 21 of 24 | 61 of 72 |
+| Final answers valid | 23 of 24 (95.8%) | 20 of 24 (83.3%) | 23 of 24 (95.8%) | 66 of 72 (91.7%) |
+| Invalid / abstained / false infeasible | 1 / 0 / 0 | 4 / 0 / 0 | 1 / 0 / 0 | 6 / 0 / 0 |
+| Planning calls cut off at the output limit | 0 | 2 | 0 | 2 |
+| S1 retries / S9 repairs / S10 repairs | 0 / 0 / 0 | 1 / 1 / 1 | 0 / 2 / 3 | 1 / 3 / 4 |
+| Calls | 72 | 71 | 77 | 220 |
+| Median workflow time | 157.6 s | 231.3 s | 145.7 s | 190.4 s |
+| Median workflow time among valid answers | 174.2 s | 229.4 s | 142.6 s | 190.4 s |
+| Range | | 100 to 1,013 s | 85 to 807 s | |
+| Total model-call time | 5,189.8 s | 8,840.3 s | 5,028.8 s | 19,058.8 s |
+| Input / output tokens | 855,797 / 760,619 | 885,149 / 1,264,088 | 967,433 / 751,339 | 2,708,379 / 2,776,046 |
+
+The clustered column is the [S10 clustered run](#s10-clustered-results). No API Base run exists yet for corner or uniform, so the gain over Base on these sets is not measured. Each safeguard's effect below is measured within the run instead: the same plan is scored before and after the step, so a fix is attributable to that step, unlike the comparisons between runs above.
+
+**What each safeguard did.** In the clustered run no safeguard fired. Here they changed 5 answers from invalid to valid and broke none that were valid:
+
+| Case | First plan | Step | Final |
+|---|---|---|---|
+| `case_039` | Claimed infeasible without a proof (`proven: false`) | S1 retry returned a plan | valid |
+| `case_032` | Day 2 P39 visit 30 minutes, required 60 | S9 flagged P39; the fix corrected it | valid |
+| `case_051` | Day 3 P27 visit 60 minutes, required 30 | S9 flagged P27; the fix corrected it | valid |
+| `case_028` | Day 1 P2 starts at 473, opens at 487 | S10 flagged the P2 window; the fix corrected it | valid |
+| `case_054` | Day 2 P9 starts at 575, opens at 585 | S10 flagged the P9 window; the fix corrected it | valid |
+| `case_053` | Day 2 P9 starts at 575, opens at 585 | S10 flagged the P9 window; the fix removed that error but ended P38 at 888 (closes 882) and P3 at 1019 (closes 1013) | invalid |
+| `case_063` | valid | S9 false alarm: reported the P53 visit as 30 minutes when it was 60; the fix returned the same plan | valid |
+| `case_069` | valid | S10 false alarm: computed P10's implied start as 512 for an end of 572 and a 30 minute duration (should be 542); the fix returned the same plan | valid |
+
+- **S1:** 1 unproven infeasibility claim, retried into a valid plan. This is the first time the retry fired on the current case set, on a solvable case.
+- **S9:** 3 flags, 2 correct (both fixed) and 1 false alarm with no damage. It missed no duration error: the only first plans with a wrong duration were `case_032` and `case_051`.
+- **S10:** 4 flags, 3 correct and 1 false alarm with no damage. Of the 3 correct flags, 2 repairs gave valid plans and 1 (`case_053`) swapped one opening violation for two closing violations. Nothing checks the repair afterwards, so that new error went out in the answer. It missed no first-plan window error in these sets; the `case_011` closing miss in the replay shows it can.
+- **Cost:** S9 checks and fixes took 557.8 s, S10 checks and fixes 877.7 s and the S1 retry 136.6 s: 1,572.1 s, or 11.3% of the model-call time on these two sets. Planning took the other 12,297.0 s.
+
+**Remaining failures:**
+
+- **`case_031`, `case_047` (corner): no plan.** The planning call hit the 128,000 output token cap (`MAX_TOKENS` in `llm_client.py`) after 929 s and 882 s. With no plan, the run made no further calls and the evaluator scored a format failure. These two calls are 1,811 s of corner's 8,840 s and much of its higher token count. No earlier run of this stack was cut off.
+- **`case_035` (corner): travel-derived arrival.** Day 3 P37 starts at 1008, but the traveller arrives at 1014. The same kind of error as clustered `case_016`, outside what S9 and S10 check.
+- **`case_046` (corner): coverage.** P35 is never visited, also outside both checks. The case took 1,013 s.
+- **`case_053` (uniform):** closing violations introduced by the S10 repair, above.
+
+**Window slack.** In clustered, W rose with size (Spearman +0.70), so the two could not be separated. In corner and uniform they are close to independent (W against total POIs -0.04 and +0.19), which makes these sets a cleaner test. Here, planning-call output tokens follow W only weakly (-0.06 corner, -0.30 uniform, -0.27 both; truncated calls excluded) and size slightly more (+0.39, +0.24, +0.30). Workflow time gives -0.26 and -0.30 against W, +0.37 and +0.23 against size. So these single runs do not support slack as the main driver of LLM time outside clustered. The controlled W sweep remains the test that can settle it.
+
+**Against Solution A:** not compared here. The full 72-case classical run is in progress; the comparison belongs in [TRADEOFF.md](TRADEOFF.md) once it is complete.
 
 ## Evaluation plan for `feat/llm-runs-v2`
 
@@ -571,7 +620,21 @@ python3 -m llm_solution.evaluate --client api \
 
 - [ ] Audit earlier S1/S2 evidence; fill any gap with the targeted Base versus combined-safeguard comparison described above.
 - [x] Score intermediate plans and document the selected S1 + S9 + S10 stack, including targeted repairs, remaining errors, overhead and the S4/S7 alternatives.
-- [ ] Run API Base (`schema`, `v5`) and the selected stack on corner (`--cases 25-48`) and uniform (`--cases 49-72`), using distinct output folders for each configuration and set.
+- [x] Run the selected stack on corner and uniform: 20 and 23 valid; see [Selected stack on corner and uniform](#selected-stack-on-corner-and-uniform).
+
+```bash
+python3 -m llm_solution.evaluate --client api \
+  --config schema_proof_durations_temporal --prompt v6 \
+  --model claude-sonnet-5-5 --effort low --cases 25-48 \
+  --out results/cases_v2/api/corner/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6
+
+python3 -m llm_solution.evaluate --client api \
+  --config schema_proof_durations_temporal --prompt v6 \
+  --model claude-sonnet-5-5 --effort low --cases 49-72 \
+  --out results/cases_v2/api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6
+```
+
+- [ ] Run API Base (`schema`, `v5`) on corner (`--cases 25-48`) and uniform (`--cases 49-72`), using distinct output folders for each set.
 - [ ] Repeat principal comparisons where feasible; report the number of runs and uncertainty rather than interpreting small single-run differences as established improvements.
 - [ ] Run the controlled W sweep for Solution A and the final Solution B; update the trade-off analysis with results by graph type and slack.
 - [ ] Optional: implement and evaluate the concise-reasoning prompt separately, after the main comparison is complete.
@@ -587,6 +650,7 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
 - `docs/timing/llm/s10_replay_six.csv`: six-plan S10 replay outcomes, costs, violations and source hashes; selection and raw replay records remain in `results/cases_v2/replay_temporal_check_six/`.
 - `docs/timing/llm/base_s1_api_clustered.csv`: imported API Base and combined-S1 outcomes, timings, tokens and violations for all 24 clustered cases.
+- `docs/timing/llm/final_stack_corner_uniform.csv`: the selected stack on corner and uniform, per case: size, class, W, first-plan outcome, final outcome, seconds per stage, tokens and violations; raw attempts remain in the ignored `results/cases_v2/api/corner/` and `results/cases_v2/api/uniform/` folders.
 - `docs/timing/llm/s10_clustered.csv`: per-case S10 API results, call timings and token counts; raw attempts remain in the ignored `results/cases_v2/api/` folder.
 - `docs/timing/llm/clustered.csv`: the Base, S4 stack, kept stack and S8 runs on the clustered cases, per case (outcome, call times, tokens, first call tokens, violations), with W, total POIs and the CSP and CP-SAT times alongside. `scripts/plot_llm_windows.py` draws `fig_time_vs_size_and_window.png` and `fig_tokens_vs_size_and_window.png` from it. The raw run files are in `results/cases_v2/cli/` (not committed).
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
@@ -595,5 +659,7 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
-- Completed current-set LLM results cover clustered cases only; Base and selected-stack runs on corner and uniform are listed in the evaluation plan.
-- The S10 clustered run is complete: 23 valid, 1 invalid, with all initial plans unchanged. The API Base/combined-S1 comparisons are complete. S1 + S9 + S10 is selected for final evaluation. Complete corner/uniform evaluation and the slack sweep. The six-plan replay exercised S10 detection/repair separately; the full run triggered no repairs.
+- The selected stack has one run on all 72 cases: 66 valid, 6 invalid. API Base exists for clustered only; Base on corner and uniform is listed in the evaluation plan.
+- The S10 clustered run is complete: 23 valid, 1 invalid, with all initial plans unchanged. The API Base/combined-S1 comparisons are complete. S1 + S9 + S10 is selected for final evaluation. Complete the API Base corner/uniform runs and the slack sweep.
+- Two corner planning calls (`case_031`, `case_047`) hit the 128,000 output token cap and returned no plan. The cap is already the model maximum, so it cannot be raised.
+- Compare the 72-case LLM results with Solution A once the full classical run is complete. The six-plan replay exercised S10 detection/repair separately; the full run triggered no repairs.
