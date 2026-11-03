@@ -75,6 +75,8 @@ Safeguard semantics:
 - **Infeasibility claims** cannot be verified by the checker, so they are returned as claims and scored against the answer key.
 - A withheld itinerary is an abstention, not a solved case.
 
+Replay S10 alone on saved returned plans with `scripts/replay_temporal_check.py --client api --out <new-folder> <record.json> ...`. It preserves the original plans, records source hashes and settings, scores before/after offline and saves each completed replay for resuming. Existing outputs with different inputs/settings are rejected. This replay does not generate a fresh plan or run S1/S9. API execution requires sending the selected instance data and itineraries to the provider.
+
 ## Planner isolation
 
 - The generator `id` is removed before prompting, since it reveals tier and constraint level.

@@ -10,6 +10,22 @@ All 23 valid plans were valid before the checks, and all 24 final answers were u
 
 Median workflow time was 157.6 s and total model-call time was 5,189.8 s. S9 and S10 added 624.8 s, of which S10 contributed 428.8 s (17.9 s per case), without an observed correction. The focused S1 + S9 run had 21 valid answers and a lower median of 140.1 s, but a higher total call time of 6,035.8 s. Different generated plans prevent attributing these differences to the added safeguard.
 
+The matching imported API runs now give this comparison:
+
+| Configuration | Valid answers | Calls per case | Median workflow seconds | Total call seconds |
+|---|---:|---:|---:|---:|
+| Base (`schema`, `v5`) | 20/24 | 1 | 124.0 | 4,799.9 |
+| Combined S1 (`schema_proof`, `v6`) | 23/24 | 1 | 196.1 | 5,146.9 |
+| Combined S1 + S9 + S10 | 23/24 | 3 | 157.6 | 5,189.8 |
+
+All imported outcomes agree with the current checker; see [per-case Base/S1 data](timing/llm/base_s1_api_clustered.csv). The Base failures involve waiting/arrival times, a closing-time violation and a missing POI. Combined S1's only invalid answer, `case_009`, starts a visit one minute before arrival. Neither imported run claimed infeasibility or triggered a proof retry. The higher valid count with S1 is an observation from different generations, not established evidence of the retry's benefit.
+
+**Selected stack for final evaluation:** Base + combined S1 + S9 + S10 (`schema_proof_durations_temporal`, `v6`), with S4/S7 disabled. Absolute correctness is not a requirement for Solution B. Evaluate risk reduction at the constraint level alongside fully valid answers, invalid answers, abstentions, introduced errors, latency and cost. A partial repair counts as a constraint-level improvement, while the itinerary remains invalid if any required rule still fails.
+
+S9 has repaired known duration errors; S10 repaired an opening-hours violation in the six-plan development replay. The replay used two saved Base window failures and four preselected valid controls. S10 fixed the opening-hours error in `case_016`, leaving a travel-time error, and missed the closing-time error in `case_011`. All four controls stayed valid without flags. Thus one of two targeted window errors was detected and repaired, but valid completion remained 4/6. The replay used seven calls, 169.5 s, 88,671 input tokens and 30,284 output tokens. See [replay data](timing/llm/s10_replay_six.csv).
+
+These measured targeted benefits support retaining S9/S10 as fallible protection with explicit costs. They do not demonstrate a general increase in fully valid completion, and the small selected sample does not establish reliability. Combined S1 alone remains the efficiency comparator: it matched the selected stack's 23/24 valid count with fewer calls and tokens. In the full S10 run the added checks changed no answers; its lower median than the S1 run reflects different generations and execution conditions, not demonstrated acceleration by verification. Generalization and repeated comparisons remain outstanding. Original Base/S1 results and replay results remain separate.
+
 The improved local CSP changes the speed comparison. Its three cases initially reported as 60-second timeouts were subsequently run to completion and validated:
 
 | Case | Local CSP seconds | S10 stack seconds | Faster valid answer |
