@@ -6,30 +6,30 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 - Each paragraph carries a priority: **[P1]** must stay in the body, **[P2]** keep if space allows, **[P3]** move to the appendix or cut first. The body is written long on purpose so it can be cut to the page budget.
 - Solution A's results on the 72 cases are in `docs/timing/csp_v2.csv`, built by `scripts/csp_logs_to_csv.py` from the `verify.py` logs and one rerun. Both solutions are compared under an 800 s limit per case.
-- Section numbers assume the problem formulation and Solution A come first; renumber as needed.
-- **Safeguard labels are renumbered for the paper** (S1 to S6, in pipeline order). The code, configs and `STATUS_v2.md` keep the old labels; the mapping is in Appendix A.
+- Our sections are numbered 4 to 6. The appendices start at B, because Appendix A is used elsewhere in the report.
+- **Safeguard labels are renumbered for the paper** (S1 to S6, in pipeline order). The code, configs and `STATUS_v2.md` keep the old labels; the mapping is in Appendix B.
 - Every number below comes from the saved runs: `scripts/paper_tables.py` rebuilds the tables in `docs/timing/llm/` from `results/`, and `scripts/plot_paper_figures.py` draws the figures in `docs/figures/paper/`.
 - References were checked against arXiv and Crossref for title, authors and year. A venue is given only where one of the two records it; otherwise the arXiv preprint is cited.
 
 ---
 
-## 3 Solution B: an LLM planner with self-contained safeguards
+## 4 Solution B: an LLM planner with self-contained safeguards
 
-### 3.1 Design principle
+### 4.1 Design principle
 
 **[P1]** Solution B gives the full instance to a large language model and asks it for the complete itinerary: which POIs go on which day, in what order, and every departure, arrival, start, end, rest and return time and satisfies the restriction against using the LLM as a wrapper for a classical algorithm.
 
 **[P1]** Every safeguard obeys one rule: **it may read only the instance and the LLM's own output.** The validity checker used for evaluation (`checker.py`) never runs inside the workflow, never feeds a verdict back, and is never used to retry, filter or withhold an answer. The project does not require Solution B to be always correct, so a safeguard is judged by the risks it measurably reduces, not by whether it certifies validity.
 
-### 3.2 Model, input and output
+### 4.2 Model, input and output
 
-**[P1]** All results use `claude-sonnet-5-5` at low reasoning effort through the Claude API, one call at a time (concurrent calls distort latency). Low effort was chosen after earlier tests: at maximum effort a single call was still reasoning after 10 minutes where low effort answered in 25 s, and an alternative model (DeepSeek Flash) wrote 4 to 7 times more tokens and falsely claimed infeasibility; it was dropped (Appendix H).
+**[P1]** All results use `claude-sonnet-5-5` at low reasoning effort through the Claude API, one call at a time (concurrent calls distort latency). Low effort was chosen after earlier tests: at maximum effort a single call was still reasoning after 10 minutes where low effort answered in 25 s, and an alternative model (DeepSeek Flash) wrote 4 to 7 times more tokens and falsely claimed infeasibility; it was dropped (Appendix I).
 
-**[P2]** The prompt (version `v6`) states the ten rules in plain language, including the two that make this problem unforgiving: *no waiting* (a visit starts exactly on arrival, which must be at or after opening) and *no lingering* (leave as soon as the visit ends). The instance is rendered for reading rather than as raw JSON: labelled travel rows, and for each POI and day its window and *latest start* (close minus duration), plus one worked example (Appendix B). The generator's instance id is removed because it encodes the tier and constraint class.
+**[P2]** The prompt (version `v6`) states the ten rules in plain language, including the two that make this problem unforgiving: *no waiting* (a visit starts exactly on arrival, which must be at or after opening) and *no lingering* (leave as soon as the visit ends). The instance is rendered for reading rather than as raw JSON: labelled travel rows, and for each POI and day its window and *latest start* (close minus duration), plus one worked example (Appendix C). The generator's instance id is removed because it encodes the tier and constraint class.
 
 **[P2]** Output is constrained by a JSON schema enforced by the API, so every answer parses into the itinerary format or into an infeasibility claim with `reason`, `conflict_pois`, `proof_kind` and `proven`. Structured output is part of the base solution, not a safeguard: it removes format failures but says nothing about whether the content is right.
 
-### 3.3 Workflow
+### 4.3 Workflow
 
 **[P1]** The final workflow (Fig. A1) is generation followed by three safeguards, each with at most one corrective call:
 
@@ -38,33 +38,33 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 3. **S5 factored duration check**: the model copies each POI's listed duration, writes the visit's end minus start, and marks whether they match. Any mismatch triggers one fix call carrying the model's own mismatch lines.
 4. **S6 temporal consistency check**: the model copies each visit's required duration and that day's opening hours, computes the implied start (end minus duration), and judges whether it equals the scheduled start and whether the visit fits its window. Any flag triggers one full-plan repair.
 
-**[P2]** The normal path is three calls (generation, S5 check, S6 check); the maximum is six. Code only assembles source values into the check prompts and routes the model's Boolean flags: it never compares a time or a duration itself. A check that fails to parse leaves the plan unchanged, and a repair that is not a plan keeps the previous plan. Three further safeguards were built, evaluated and rejected (S2 whole-plan review, S3 recheck and abstain, S4 worked times; Sect. 5.3).
+**[P2]** The normal path is three calls (generation, S5 check, S6 check); the maximum is six. Code only assembles source values into the check prompts and routes the model's Boolean flags: it never compares a time or a duration itself. A check that fails to parse leaves the plan unchanged, and a repair that is not a plan keeps the previous plan. Three further safeguards were built, evaluated and rejected (S2 whole-plan review, S3 recheck and abstain, S4 worked times; Sect. 6.3).
 
-### 3.4 Evaluation protocol
+### 4.4 Evaluation protocol
 
-**[P1]** The 72 cases (3 graph types, clustered, corner and uniform, by 6 sizes by 4 constraint classes; 5 to 7 days, 45 to 56 POIs) are all solvable. Each answer is scored offline by the checker against every rule. Outcomes are reported separately as valid, invalid, abstained or false infeasible; a withheld answer is never counted as solved. Each case was run once per configuration, because the budget was spent on breadth of safeguards rather than repeats; this is the main statistical limitation (Sect. 5.4).
+**[P1]** The 72 cases (3 graph types, clustered, corner and uniform, by 6 sizes by 4 constraint classes; 5 to 7 days, 45 to 56 POIs) are all solvable. Each answer is scored offline by the checker against every rule. Outcomes are reported separately as valid, invalid, abstained or false infeasible; a withheld answer is never counted as solved. Each case was run once per configuration, because the budget was spent on breadth of safeguards rather than repeats; this is the main statistical limitation (Sect. 6.4).
 
-**[P1]** Two kinds of measurement are kept apart. A safeguard that changes the first call (a prompt change) can only be compared *across runs*, where generation variability is large: the identical `v6` first call produced 20 valid plans of 24 in one run and 23 in another. A safeguard that acts after the first call is measured *within a run*: every call is saved, so the plan it received and the plan it passed on are both scored on the same case. This within-run ledger (334 safeguard steps over 12 runs, Table A3) isolates each safeguard's effect from generation noise, and is the main evidence in Sect. 5.
+**[P1]** Two kinds of measurement are kept apart. A safeguard that changes the first call (a prompt change) can only be compared *across runs*, where generation variability is large: the identical `v6` first call produced 20 valid plans of 24 in one run and 23 in another. A safeguard that acts after the first call is measured *within a run*: every call is saved, so the plan it received and the plan it passed on are both scored on the same case. This within-run ledger (334 safeguard steps over 12 runs, Table A3) isolates each safeguard's effect from generation noise, and is the main evidence in Sect. 6.
 
 **[P2]** For the S6 development replay, the case selection rule and SHA256 hashes of the six source plans were recorded before any API call, so the replay could not be tuned to its outcome.
 
 ---
 
-## 4 Trade-off analysis
+## 5 Trade-off analysis
 
 **[P1]** We compare the two solutions on all 72 cases under one rule: **each has 800 s per case**, and a case past that is a timeout. Solution A is the CSP solver, run once per case through `verify.py`, which checks every plan with its own rule code. Solution B is the final stack, run once per case through the API; it ran without a limit, so its 4 cases over 800 s are counted as timeouts afterwards. The axes are correctness and how failure shows itself, speed, what drives the time, predictability, and cost (Table A6, Fig. A7).
 
-### 4.1 Correctness, and the visibility of failure
+### 5.1 Correctness, and the visibility of failure
 
 **[P1]** Solution A was valid on **69 of 72** cases and timed out on 3; it returned no invalid plan. Solution B was valid on **65 of 72** (90.3%): 3 invalid plans and 4 timeouts, with no abstentions and no false infeasibility claims. The gap is not only a rate: it is a difference in how failure presents itself.
 
-**[P1]** All 3 of Solution A's failures are visible: no answer within the limit. Of Solution B's 7 failures, 4 are visible too (two generations ran to the 128,000 output token ceiling, two other cases ran past 800 s), but 3 are **silent**: well-formed itineraries that look exactly like the valid ones (a visit starting before the traveller arrives, a one-minute wait, and two closing-time violations introduced by a repair). A user receiving one of the 68 plans Solution B returned within the limit faces a 3 in 68 (4.4%) chance that it is invalid, with no signal telling which, because the project forbids an external checker inside Solution B. This asymmetry, silent wrong answers against visible non-answers, is the central correctness trade-off, and it is why Sect. 5 judges safeguards by what they make visible as well as what they fix.
+**[P1]** All 3 of Solution A's failures are visible: no answer within the limit. Of Solution B's 7 failures, 4 are visible too (two generations ran to the 128,000 output token ceiling, two other cases ran past 800 s), but 3 are **silent**: well-formed itineraries that look exactly like the valid ones (a visit starting before the traveller arrives, a one-minute wait, and two closing-time violations introduced by a repair). A user receiving one of the 68 plans Solution B returned within the limit faces a 3 in 68 (4.4%) chance that it is invalid, with no signal telling which, because the project forbids an external checker inside Solution B. This asymmetry, silent wrong answers against visible non-answers, is the central correctness trade-off, and it is why Sect. 6 judges safeguards by what they make visible as well as what they fix.
 
 **[P1]** The two fail on different cases. Solution A solved every one of Solution B's 7 failures (in 0.26 s to 319 s), and Solution B returned valid plans for all 3 of Solution A's timeouts (in 96 s, 230 s and 320 s). **No case failed under both.** Per-case times are only loosely related (Spearman +0.41), so a case that is slow for search is not reliably slow for the LLM: the two paradigms find different instances hard.
 
 **[P2]** Solution B's remaining errors are concentrated in arithmetic the model does in its hidden reasoning. Across all 288 first plans on the v2 cases, 33 were not valid; the most common violations were arriving or starting before opening (9 and 8, usually together), wrong visit durations (7), times that do not add up from travel (6), missing POIs (6) and visits ending after closing (5) (Table A5). None is a hard combinatorial failure: the model finds a feasible structure and then miscopies or misadds a number in it.
 
-### 4.2 Speed
+### 5.2 Speed
 
 **[P1]** Solution A is faster on almost every case. Its median is **2.66 s** against Solution B's **190.4 s**; 31 cases solve in under 1 s and 43 in under 10 s, while Solution B never answered in under 76 s. On the 62 cases both solved, Solution B took a median of 111 times as long. Over all 72 cases, counting timeouts at 800 s, Solution A used 6,342 s and Solution B 18,629 s.
 
@@ -72,7 +72,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P1]** Window slack does not favour the LLM. Against the earlier, slower solver, wide windows (W of 130 and over) were Solution B's strongest band. Against the improved solver both get faster as windows widen, Solution A far more (median 28.7 s under W = 80, 1.0 s at 130 and over; Solution B 278 s and 139 s), and the 3 wide-window wins are all Solution A timeouts rather than cases where the LLM was simply quicker.
 
-### 4.3 What drives each solution's time
+### 5.3 What drives each solution's time
 
 **[P1]** Solution B's planning time is almost exactly a linear function of how many tokens it generates: **7.33 s per 1,000 output tokens, Pearson r = 0.997** over the 70 completed planning calls (Fig. A6). Latency is therefore not a property of a state space, as it is for search, but of how long the model chooses to deliberate. Planning calls ranged from 0.8k to 122k output tokens (median 22.6k). The floor matters: writing a full itinerary for 45 to 56 POIs costs tens of thousands of tokens, which is why Solution B cannot compete on the many cases Solution A solves in under a second.
 
@@ -80,23 +80,23 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P2]** Solution A's time also follows size and slack only weakly over the whole set (Spearman +0.27 with total POIs, -0.27 with W), with the clearest pattern on corner (+0.58 and -0.52). The cases were chosen so that the *earlier* solver's time rose with size; the improved solver is faster on 23 of the 24 clustered cases (median 0.83 s against 211 s) and no longer shows that rise, so the set is not a random sample for either solution.
 
-### 4.4 Predictability
+### 5.4 Predictability
 
 **[P1]** Both solutions have heavy tails, in different places. Solution B's time per case has a median of 190 s, a 90th percentile of 562 s and 4 cases past 800 s; the corner set was markedly slower (median 231 s against 146 s uniform and 158 s clustered), driven by long generations including the two that hit the token ceiling. The slowest case, `case_046` (1,013 s), was also invalid: long deliberation is not a sign of a correct answer, and `case_072` would have been valid with 8 more seconds. Solution A's tail is the search itself: 3 cases did not finish in 800 s. Solution B's answers also vary across repetitions, while Solution A has no random element and returns the same plan each time: the same prompt on the same 24 cases gave 20 and 23 valid first plans in two runs, and any single configuration's valid count moved by 1 to 3 cases from noise alone. Solution A was run once per case, so its timing spread is not measured here.
 
-### 4.5 Cost of correctness inside Solution B
+### 5.5 Cost of correctness inside Solution B
 
 **[P1]** The safeguards do not come free. Over the 72 cases, the three safeguards took 2,197 s of 19,059 s of model-call time (**11.5%**) and turned 5 invalid or unanswered first plans into valid answers, without breaking any valid plan; that is about 440 s of checking per recovered plan. The cost is paid on every case, while the benefit fell on 5. Under the 800 s limit the final stack spent 287 s per valid answer, against Solution A's 92 s (6,342 s over 69). In tokens, Solution B used 2.71M input and 2.78M output tokens; Solution A has no per-call cost beyond local compute.
 
 **[P2]** Across the configurations tried on the clustered cases, valid answers did not rise with spend (Fig. A3). The simplest safeguarded configuration (S1 only) matched the final stack's 23 of 24 at almost the same total time (1.43 h against 1.44 h), and the most expensive one (S1 + S2 + S5, 1.70 h) returned only 19. On clustered the final stack's checks fired zero times; its value only appeared on the corner and uniform sets, which is a warning against selecting safeguards on one case family.
 
-**[P3]** Historical evidence on an earlier, harder case set (Appendix H) shows the same complementarity at its sharpest: on 20 tightly constrained cases the then-current CSP solver timed out on 19 at 600 s, while the LLM with S1 and later safeguards returned 17 to 20 valid plans, with median times of 107 to 122 s. That solver has since been improved, so this result is context, not a claim about the current Solution A.
+**[P3]** Historical evidence on an earlier, harder case set (Appendix I) shows the same complementarity at its sharpest: on 20 tightly constrained cases the then-current CSP solver timed out on 19 at 600 s, while the LLM with S1 and later safeguards returned 17 to 20 valid plans, with median times of 107 to 122 s. That solver has since been improved, so this result is context, not a claim about the current Solution A.
 
 ---
 
-## 5 Responsible AI and safeguards
+## 6 Responsible AI and safeguards
 
-### 5.1 Risks identified in Solution B
+### 6.1 Risks identified in Solution B
 
 **[P1]** We identified the risks from the model's actual failures on our cases, not from a generic list. Each risk below is observed in our data (Table A5, Table A3):
 
@@ -113,11 +113,11 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P2]** Two deployment risks are outside the measured runs but shape the design. Every call sends the full instance to a third-party API; a real trip planner would be sending a person's locations and schedule, so data minimisation and provider terms matter (our instances are synthetic). And the safeguards are evaluated on instances whose windows were selected using the CSP solver's run time, so their reliability on naturally occurring instances is not established. These map onto the *valid and reliable*, *safe* and *privacy-enhanced* characteristics of the NIST AI Risk Management Framework [23].
 
-### 5.2 Safeguards and the research behind them
+### 6.2 Safeguards and the research behind them
 
 **[P1]** Because external verification is ruled out, each safeguard adapts a technique from the self-verification and abstention literature to work only from the instance and the model's own output. The adaptations are ours; we do not claim that any of them reproduces a published result.
 
-**[P1]** **S1 Evidence-gated infeasibility with one retry (R1).** The prompt requires every infeasibility claim to name one of six proof kinds (for example an ordering cycle, or a window too short for the visit) and to set `proven` only if every step can be checked against the instance; an estimate or a failed search is explicitly not a proof. An unproven claim triggers one retry. *Basis:* the abstention literature argues that an LLM should withhold an answer only when it has grounds to [4], and that models can partly report their own confidence [5], although verbalised confidence is often overconfident [6]. Retrying when the model's own signal shows low confidence follows active, confidence-triggered generation [7]. We use a *structured* signal (a named proof kind plus a Boolean) rather than free-form confidence, so the gate reads a field, not a tone. *Evidence:* on the earlier hard set, false infeasibility fell from 12 of 20 to 0 of 20 and valid plans rose from 6 to 18 and 19 in two runs, while all 16 genuinely impossible cases were still correctly declared impossible with a named proof (Appendix H). On the v2 cases it fired once (`case_039`), converting an unproven claim into a valid plan. *Limit:* the gate protects only where it sits; in one run a later review step (S2) turned an invalid plan into a false infeasibility claim after the gate had passed.
+**[P1]** **S1 Evidence-gated infeasibility with one retry (R1).** The prompt requires every infeasibility claim to name one of six proof kinds (for example an ordering cycle, or a window too short for the visit) and to set `proven` only if every step can be checked against the instance; an estimate or a failed search is explicitly not a proof. An unproven claim triggers one retry. *Basis:* the abstention literature argues that an LLM should withhold an answer only when it has grounds to [4], and that models can partly report their own confidence [5], although verbalised confidence is often overconfident [6]. Retrying when the model's own signal shows low confidence follows active, confidence-triggered generation [7]. We use a *structured* signal (a named proof kind plus a Boolean) rather than free-form confidence, so the gate reads a field, not a tone. *Evidence:* on the earlier hard set, false infeasibility fell from 12 of 20 to 0 of 20 and valid plans rose from 6 to 18 and 19 in two runs, while all 16 genuinely impossible cases were still correctly declared impossible with a named proof (Appendix I). On the v2 cases it fired once (`case_039`), converting an unproven claim into a valid plan. *Limit:* the gate protects only where it sits; in one run a later review step (S2) turned an invalid plan into a false infeasibility claim after the gate had passed.
 
 **[P1]** **S5 Factored duration check (R2).** One narrow call: the model sees only the POI durations and the plan's visits, listed in POI order rather than day order so each visit sits next to its POI, and for each visit copies the listed duration, writes end minus start, then judges the match (the schema fixes that order). *Basis:* Chain-of-Verification [16] shows that answering verification questions independently, without the full draft in view, reduces errors that a joint review repeats; deductive verification of chain-of-thought [18] similarly checks one step at a time; and long-context retrieval is least reliable for information buried mid-context [19], which motivates putting each lookup next to its value. *Evidence:* over 134 checks it detected 3 of 4 in-scope duration errors in full runs and 2 of 2 in a replay on saved failures (5 of 6 overall). Every detected duration error was corrected; 4 of the 5 plans became fully valid, and the fifth kept a separate closing violation. It raised 1 false alarm on 120 valid plans (0.8%), which was harmless.
 
@@ -129,7 +129,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 - **S3 Recheck and abstain:** a second review of any plan the first review called incorrect, withholding the answer if it is still called incorrect (selective prediction [4]). It withheld 6 invalid answers and 1 valid one, but all 6 invalid answers were S2's own damage: S3 mostly cleaned up after another safeguard. With S2 and S3 together, valid answers fell from 22 first plans to 18 final answers in one run.
 - **S4 Worked times in the answer (scratchpads [12], chain of thought [13]):** every stop writes its travel, arrival, start, duration and end. It did not reduce time arithmetic errors, cost 19% more output tokens, and showed that a correct trace can hide a wrong input (R5).
 
-### 5.3 Evaluation of the deployed safeguards
+### 6.3 Evaluation of the deployed safeguards
 
 **[P1]** Fig. A2 and Table A3 pool every within-run safeguard step on the v2 cases. The contrast between the kept and rejected safeguards is the main result:
 
@@ -145,7 +145,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P1]** On all 72 cases the final stack turned 61 valid first plans into 66 valid answers (S1 +1, S5 +2, S6 +2) and broke none; 65 of them arrived within the 800 s limit (`case_072` took 807 s). The six invalid or missing answers show where the safeguards stop: two runaway generations (R6), which no post-generation check can recover; one arrival error and one one-minute wait from travel arithmetic, which neither check reads; one missing POI (coverage); and one repair that introduced new violations (R4).
 
-### 5.4 Critical analysis and limitations
+### 6.4 Critical analysis and limitations
 
 **[P1]** *The verifier shares the generator's blind spots.* All checks use the same model as the generator. The S6 miss on `case_011` copied the correct close time and still judged a late end as within the window; the S5 miss on `case_003` read a 30 minute visit as 60. Factoring makes such errors rarer, but it cannot make them independent: there is no external ground truth in the loop, by design. A safeguard here reduces risk; it never certifies a plan, and the paper should not describe any Solution B answer as verified.
 
@@ -193,7 +193,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 ## Appendix
 
-### A. Safeguard labels
+### B. Safeguard labels
 
 The paper numbers safeguards in pipeline order. The code, configs, saved results and `STATUS_v2.md` keep the labels from development:
 
@@ -210,7 +210,7 @@ Development labels S3, S5 and S6 (a pre-answer audit, a pruned travel table and 
 
 **Final stack:** Base + S1 + S5 + S6, config `schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort, Claude API.
 
-### B. Prompt excerpts
+### C. Prompt excerpts
 
 The rules as the model sees them (prompt `v6`, abridged):
 
@@ -224,7 +224,7 @@ The S1 proof rule (excerpt):
 
 The S5 check asks, for each visit listed in POI order: copy the listed duration, write end minus start, then mark whether they match. The S6 check asks, for each visit: copy the duration and that day's open and close, compute `implied_start = end - listed_duration`, then judge `duration_matches` and `window_matches`. The full prompt text is in `llm_solution/prompts.py` (`duration_check_prompt`, `temporal_check_prompt`).
 
-### C. Figures
+### D. Figures
 
 All figures are in `docs/figures/paper/` as PNG and PDF.
 
@@ -256,7 +256,7 @@ All figures are in `docs/figures/paper/` as PNG and PDF.
 
 ![Fig. A7](figures/paper/fig_llm_vs_csp.png)
 
-### D. Results tables
+### E. Results tables
 
 **Table A1. Every v2 run** (one run per case; from `docs/timing/llm/runs_v2.csv`). Paper labels; CLI runs include a few seconds of CLI startup per call.
 
@@ -388,7 +388,7 @@ The S6 replay sample was fixed by a written rule, with source hashes recorded, b
 | Waiting before a visit | 2 |
 | Infeasibility claim on a solvable case | 1 |
 
-### E. Rejected safeguard details
+### F. Rejected safeguard details
 
 **S2 whole-plan review.** Over 120 reviews: 11 invalid plans received, 8 flagged, 5 fixed and 1 turned into a false infeasibility claim; 109 valid plans received, 14 flagged, 9 turned invalid. In the API runs the review repeatedly reported an extra day that was not there (for example "the itinerary has 7 day entries, but the trip lasts exactly 6 days") and returned revisions with a single day. The CLI runs, with the same model and prompt, did not show this; the cause was not isolated.
 
@@ -396,7 +396,7 @@ The S6 replay sample was fixed by a written rule, with source hashes recorded, b
 
 **S4 worked times.** On the clustered cases, 1,231 of 1,232 stops had every written field correct; the only error was `case_010`, where P16's duration was copied as 30 instead of 60 and its end correctly added from the wrong 30. The review passed it. Output tokens rose 19%, cost 17% and total time 12%, with no reduction in first plans invalid from time arithmetic.
 
-### F. Evaluation hygiene
+### G. Evaluation hygiene
 
 - The planner never sees the answer keys or the generator id; the model calls offer no tools.
 - The checker only scores saved answers; no safeguard reads its verdict.
@@ -404,7 +404,7 @@ The S6 replay sample was fixed by a written rule, with source hashes recorded, b
 - Calls run one at a time; interrupted runs resume from the first unsaved case without rerunning saved ones.
 - A call that returns no model output (spend limit, network error) saves nothing and is rerun; a timeout or a cut-off at the token ceiling is a model outcome and is recorded.
 
-### G. Reproduction
+### H. Reproduction
 
 ```bash
 python3 -m llm_solution.evaluate --client api \
@@ -417,7 +417,7 @@ python3 scripts/plot_paper_figures.py   # redraw docs/figures/paper
 
 Corner and uniform use `--cases 25-48` and `--cases 49-72` with their own output folders (`STATUS_v2.md`). The test suite runs without model calls: `python3 -m pytest llm_solution/tests`.
 
-### H. Evidence from earlier case sets
+### I. Evidence from earlier case sets
 
 These results come from an earlier case set (`archive/cases_v0/`, `docs/STATUS_v0.md`) and an earlier CSP solver. They support S1 and the model choice, and are context for the trade-off; they are not results on the 72 v2 cases.
 
