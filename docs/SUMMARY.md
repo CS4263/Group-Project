@@ -1,11 +1,11 @@
 # Paper draft: Solution B, trade-off analysis, responsible AI and safeguards
 
-Draft of three sections of the group report (LNCS, 5 page body limit for the whole paper; title page, references and appendices do not count). It covers Solution B (the LLM solution); Solution A (the CSP solver) is described by its author and its timings on the 72 cases are still to be added.
+Draft of three sections of the group report (LNCS, 5 page body limit for the whole paper; title page, references and appendices do not count). It covers Solution B (the LLM solution) and the comparison with Solution A (the CSP solver); Solution A's own methodology is described by its author.
 
 **How to use this draft**
 
 - Each paragraph carries a priority: **[P1]** must stay in the body, **[P2]** keep if space allows, **[P3]** move to the appendix or cut first. The body is written long on purpose so it can be cut to the page budget.
-- `[CSP: ...]` marks a number or claim that needs Solution A's timings on the 72 cases. The figure `fig_llm_vs_csp` is drawn automatically once `docs/timing/csp_v2.csv` (columns `case`, `csp_s`) exists: rerun `python3 scripts/plot_paper_figures.py`.
+- Solution A's results on the 72 cases are in `docs/timing/csp_v2.csv`, built by `scripts/csp_logs_to_csv.py` from the `verify.py` logs and one rerun. Both solutions are compared under an 800 s limit per case.
 - Section numbers assume the problem formulation and Solution A come first; renumber as needed.
 - **Safeguard labels are renumbered for the paper** (S1 to S6, in pipeline order). The code, configs and `STATUS_v2.md` keep the old labels; the mapping is in Appendix A.
 - Every number below comes from the saved runs: `scripts/paper_tables.py` rebuilds the tables in `docs/timing/llm/` from `results/`, and `scripts/plot_paper_figures.py` draws the figures in `docs/figures/paper/`.
@@ -52,37 +52,45 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 ## 4 Trade-off analysis
 
-**[P1]** We compare the two solutions on four axes, each with a measured quantity: correctness and how failure shows itself, latency and what drives it, predictability, and cost. Solution A's figures are marked `[CSP: ...]` until its 72-case run is complete.
+**[P1]** We compare the two solutions on all 72 cases under one rule: **each has 800 s per case**, and a case past that is a timeout. Solution A is the improved CSP solver, run once per case through `verify.py`, which checks every plan with its own rule code. Solution B is the final stack, run once per case through the API; it ran without a limit, so its 4 cases over 800 s are counted as timeouts afterwards. The axes are correctness and how failure shows itself, speed, what drives the time, predictability, and cost (Table A6, Fig. A7).
 
 ### 4.1 Correctness, and the visibility of failure
 
-**[P1]** Solution A returns only plans that satisfy every constraint, by construction [CSP: 72 of 72 valid; any timeouts]. Solution B's final stack returned **66 valid answers of 72 (91.7%)**: 23 of 24 clustered, 20 of 24 corner, 23 of 24 uniform, with no abstentions and no false infeasibility claims (Table A2, Fig. A4). The gap is not only a rate: it is a difference in how failure presents itself.
+**[P1]** Solution A was valid on **69 of 72** cases and timed out on 3; it returned no invalid plan. Solution B was valid on **65 of 72** (90.3%): 3 invalid plans and 4 timeouts, with no abstentions and no false infeasibility claims. The gap is not only a rate: it is a difference in how failure presents itself.
 
-**[P1]** Two of the six failures were visible: the generation call hit the 128,000 output token ceiling after about 900 s and returned no plan. The other four were **silent**: well-formed itineraries that looked exactly like the 66 valid ones (a visit starting before the traveller arrives, a one-minute wait, a missing POI, and two closing-time violations introduced by a repair). Without an external checker, which the project forbids inside Solution B, a user receiving one of the 70 returned plans faces a 4 in 70 (5.7%) chance that it is invalid, with no signal telling which. Solution A's failure mode is the opposite: when it cannot finish within a time limit it says so [CSP: number of timeouts on the 72 cases]. This asymmetry, silent wrong answers against visible non-answers, is the central correctness trade-off, and it is why the responsible AI analysis in Sect. 5 focuses on what the safeguards make visible as well as what they fix.
+**[P1]** All 3 of Solution A's failures are visible: no answer within the limit. Of Solution B's 7 failures, 4 are visible too (two generations ran to the 128,000 output token ceiling, two other cases ran past 800 s), but 3 are **silent**: well-formed itineraries that look exactly like the valid ones (a visit starting before the traveller arrives, a one-minute wait, and two closing-time violations introduced by a repair). A user receiving one of the 68 plans Solution B returned within the limit faces a 3 in 68 (4.4%) chance that it is invalid, with no signal telling which, because the project forbids an external checker inside Solution B. This asymmetry, silent wrong answers against visible non-answers, is the central correctness trade-off, and it is why Sect. 5 judges safeguards by what they make visible as well as what they fix.
 
-**[P2]** The errors that remain are concentrated in arithmetic the model does in its hidden reasoning. Across all 288 first plans on the v2 cases, 33 were not valid; the most common violations were arriving or starting before opening (9 and 8, usually together), wrong visit durations (7), times that do not add up from travel (6), missing POIs (6) and visits ending after closing (5) (Table A5). None of these is a hard combinatorial failure: the model finds a feasible structure and then miscopies or misadds a number in it.
+**[P1]** The two fail on different cases. Solution A solved every one of Solution B's 7 failures (in 0.26 s to 319 s), and Solution B returned valid plans for all 3 of Solution A's timeouts (in 96 s, 230 s and 320 s). **No case failed under both.** Per-case times are only loosely related (Spearman +0.41), so a case that is slow for search is not reliably slow for the LLM: the two paradigms find different instances hard.
 
-### 4.2 Latency: generation length, not instance size
+**[P2]** Solution B's remaining errors are concentrated in arithmetic the model does in its hidden reasoning. Across all 288 first plans on the v2 cases, 33 were not valid; the most common violations were arriving or starting before opening (9 and 8, usually together), wrong visit durations (7), times that do not add up from travel (6), missing POIs (6) and visits ending after closing (5) (Table A5). None is a hard combinatorial failure: the model finds a feasible structure and then miscopies or misadds a number in it.
 
-**[P1]** The LLM's planning time is almost exactly a linear function of how many tokens it generates: **7.33 s per 1,000 output tokens, Pearson r = 0.997** over the 70 completed planning calls (Fig. A6). Latency is therefore not a property of the algorithm's state space, as it is for search, but of how long the model chooses to deliberate. Planning calls ranged from 0.8k to 122k output tokens (median 22.6k).
+### 4.2 Speed
 
-**[P1]** What drives that length is less clear than the clustered cases suggested. On the 24 clustered cases, tokens fell with window slack W (Spearman -0.66) and barely followed size (-0.10), which pointed to slack as the driver. But in that set W was chosen per size and rose with it (W against total POIs +0.70), so the two were confounded. In the corner and uniform sets, where W and size are close to independent (+0.06 and +0.19), the slack effect almost vanishes (-0.06 corner, -0.30 uniform) and size shows a weak positive effect (+0.39, +0.24) (Fig. A5). Pooled over 70 cases, tokens correlate -0.36 with W and +0.16 with size. We therefore do not claim slack as the cause of LLM speed; a controlled sweep varying only W on fixed instances is needed and remains future work.
+**[P1]** Solution A is faster on almost every case. Its median is **2.66 s** against Solution B's **190.4 s**; 31 cases solve in under 1 s and 43 in under 10 s, while Solution B never answered in under 76 s. On the 62 cases both solved, Solution B took a median of 111 times as long. Over all 72 cases, counting timeouts at 800 s, Solution A used 6,342 s and Solution B 18,629 s.
 
-**[P1]** Solution A's time is driven by search: [CSP: correlation of CSP time with size and with W on the 72 cases; median per graph type]. The contrast is between a cost that grows with the search the instance requires (A) and a cost set by the model's generation length, which correlates only weakly with any instance feature we measured (B).
+**[P1]** Solution B was first with a valid answer on **7 of 72** cases (Table A6): four where the search ran long (`case_011` 334 s against 118 s, `case_024` 212 s against 141 s, `case_038` 444 s against 195 s, `case_039` 275 s against 172 s) and the three Solution A timeouts. Its value is therefore not speed in general but a bounded time on the cases where search blows up: Solution A's time is bimodal, with 19 cases over 60 s, while half of Solution B's valid answers took between 125 s and 278 s, whatever the case, and its slowest took 796 s.
 
-**[P1]** Head-to-head: [CSP: number of the 66 valid LLM answers that arrived before Solution A finished the same case, by graph type; per-case scatter Fig. A7]. A speed win only counts when the LLM's answer is also valid.
+**[P1]** Window slack does not favour the LLM. Against the earlier, slower solver, wide windows (W of 130 and over) were Solution B's strongest band. Against the improved solver both get faster as windows widen, Solution A far more (median 28.7 s under W = 80, 1.0 s at 130 and over; Solution B 278 s and 139 s), and the 3 wide-window wins are all Solution A timeouts rather than cases where the LLM was simply quicker.
 
-### 4.3 Predictability
+### 4.3 What drives each solution's time
 
-**[P1]** Solution B's time per case is heavy tailed: median 190 s, 90th percentile 562 s, maximum 1,013 s; 7 of 72 cases exceeded 600 s (Fig. A4). The corner set was markedly slower (median 231 s against 146 s uniform and 158 s clustered), driven by long generations including the two that hit the token ceiling. The slowest case, `case_046` (1,013 s), was also invalid: long deliberation is not a sign of a correct answer. Predictability also fails across repetitions: the same prompt on the same 24 cases gave 20 and 23 valid first plans in two runs, and the valid count of any single configuration moved by 1 to 3 cases from noise alone. [CSP: Solution A's run-to-run spread from its median-of-3 timings.]
+**[P1]** Solution B's planning time is almost exactly a linear function of how many tokens it generates: **7.33 s per 1,000 output tokens, Pearson r = 0.997** over the 70 completed planning calls (Fig. A6). Latency is therefore not a property of a state space, as it is for search, but of how long the model chooses to deliberate. Planning calls ranged from 0.8k to 122k output tokens (median 22.6k). The floor matters: writing a full itinerary for 45 to 56 POIs costs tens of thousands of tokens, which is why Solution B cannot compete on the many cases Solution A solves in under a second.
 
-### 4.4 Cost of correctness inside Solution B
+**[P1]** What drives that length is unclear. On the 24 clustered cases, tokens fell with window slack W (Spearman -0.66) and barely followed size (-0.10), which pointed to slack as the driver. But in that set W was chosen per size and rose with it (W against total POIs +0.70), so the two were confounded. In corner and uniform, where W and size are close to independent (+0.06 and +0.19), the slack effect almost vanishes (-0.06 corner, -0.30 uniform) and size shows a weak positive effect (+0.39, +0.24) (Fig. A5). Pooled, tokens correlate -0.36 with W and +0.16 with size. We do not claim slack as the cause of LLM speed; a controlled sweep varying only W on fixed instances remains future work.
 
-**[P1]** The safeguards do not come free. Over the 72 cases, the three safeguards took 2,197 s of 19,059 s of model-call time (**11.5%**) and turned 5 invalid or unanswered first plans into valid answers (61 to 66), without breaking any valid plan; that is about 440 s of checking per recovered plan. The cost is paid on every case, while the benefit fell on 5. Including failures, the final stack spent 289 s per valid answer, against a median case time of 190 s. In tokens, the run used 2.71M input and 2.78M output tokens; output tokens dominate both latency and price.
+**[P2]** Solution A's time also follows size and slack only weakly over the whole set (Spearman +0.27 with total POIs, -0.27 with W), with the clearest pattern on corner (+0.58 and -0.52). The cases were chosen so that the *earlier* solver's time rose with size; the improved solver is faster on 23 of the 24 clustered cases (median 0.83 s against 211 s) and no longer shows that rise, so the set is not a random sample for either solution.
+
+### 4.4 Predictability
+
+**[P1]** Both solutions have heavy tails, in different places. Solution B's time per case has a median of 190 s, a 90th percentile of 562 s and 4 cases past 800 s; the corner set was markedly slower (median 231 s against 146 s uniform and 158 s clustered), driven by long generations including the two that hit the token ceiling. The slowest case, `case_046` (1,013 s), was also invalid: long deliberation is not a sign of a correct answer, and `case_072` would have been valid with 8 more seconds. Solution A's tail is the search itself: 3 cases did not finish in 800 s. Solution B's answers also vary across repetitions, while Solution A has no random element and returns the same plan each time: the same prompt on the same 24 cases gave 20 and 23 valid first plans in two runs, and any single configuration's valid count moved by 1 to 3 cases from noise alone. Solution A was run once per case, so its timing spread is not measured here.
+
+### 4.5 Cost of correctness inside Solution B
+
+**[P1]** The safeguards do not come free. Over the 72 cases, the three safeguards took 2,197 s of 19,059 s of model-call time (**11.5%**) and turned 5 invalid or unanswered first plans into valid answers, without breaking any valid plan; that is about 440 s of checking per recovered plan. The cost is paid on every case, while the benefit fell on 5. Under the 800 s limit the final stack spent 287 s per valid answer, against Solution A's 92 s (6,342 s over 69). In tokens, Solution B used 2.71M input and 2.78M output tokens; Solution A has no per-call cost beyond local compute.
 
 **[P2]** Across the configurations tried on the clustered cases, valid answers did not rise with spend (Fig. A3). The simplest safeguarded configuration (S1 only) matched the final stack's 23 of 24 at almost the same total time (1.43 h against 1.44 h), and the most expensive one (S1 + S2 + S5, 1.70 h) returned only 19. On clustered the final stack's checks fired zero times; its value only appeared on the corner and uniform sets, which is a warning against selecting safeguards on one case family.
 
-**[P3]** Historical evidence on an earlier, harder case set (Appendix H) shows the trade-off at its sharpest: on 20 tightly constrained cases the then-current CSP solver timed out on 19 at 600 s, while the LLM with S1 and later safeguards returned 17 to 20 valid plans, with median times of 107 to 122 s. The two failed in opposite ways and together solved more than either. That solver has since been improved, so this result is context, not a claim about the current Solution A.
+**[P3]** Historical evidence on an earlier, harder case set (Appendix H) shows the same complementarity at its sharpest: on 20 tightly constrained cases the then-current CSP solver timed out on 19 at 600 s, while the LLM with S1 and later safeguards returned 17 to 20 valid plans, with median times of 107 to 122 s. That solver has since been improved, so this result is context, not a claim about the current Solution A.
 
 ---
 
@@ -101,7 +109,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 | R5 Unfaithful reasoning trace | With every sum written out, 1,231 of 1,232 stops were arithmetically correct; the one error was a miscopied input, and the review passed it with the trace in plain sight | Visible reasoning creates an impression of auditability it does not deliver [18,19] |
 | R6 Runaway generation | Two planning calls ran to the 128k token ceiling (about 900 s each) and produced nothing | Cost and energy are spent with no answer; no in-loop signal predicts it |
 | R7 Non-reproducibility | Identical first call: 20 vs 23 valid of 24 in two runs | Single-run comparisons can mislead safeguard selection |
-| R8 Over-trust in returned plans | 4 of 70 returned plans invalid with no warning | Automation bias: users tend to accept automated output and stop checking [26] |
+| R8 Over-trust in returned plans | 3 of the 68 plans returned within the 800 s limit invalid, with no warning | Automation bias: users tend to accept automated output and stop checking [26] |
 
 **[P2]** Two deployment risks are outside the measured runs but shape the design. Every call sends the full instance to a third-party API; a real trip planner would be sending a person's locations and schedule, so data minimisation and provider terms matter (our instances are synthetic). And the safeguards are evaluated on instances whose windows were selected using the CSP solver's run time, so their reliability on naturally occurring instances is not established. These map onto the *valid and reliable*, *safe* and *privacy-enhanced* characteristics of the NIST AI Risk Management Framework [27].
 
@@ -135,7 +143,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P1]** The narrow checks are precise: their false alarm rates are about 1%, and none of their false alarms changed a valid plan, because the repair call received the plan and returned it unchanged. The broad review is not: it flags 13% of valid plans (14 of 109) and damages 9 of the 14 it flags. The difference is consistent with the literature's distinction between factored and joint verification [20], and is the reason the final stack keeps S5 and S6 and drops S2 and S3.
 
-**[P1]** On all 72 cases the final stack turned 61 valid first plans into 66 valid answers (S1 +1, S5 +2, S6 +2) and broke none. The six remaining failures show where the safeguards stop: two runaway generations (R6), which no post-generation check can recover; one arrival error and one one-minute wait from travel arithmetic, which neither check reads; one missing POI (coverage); and one repair that introduced new violations (R4).
+**[P1]** On all 72 cases the final stack turned 61 valid first plans into 66 valid answers (S1 +1, S5 +2, S6 +2) and broke none; 65 of them arrived within the 800 s limit (`case_072` took 807 s). The six invalid or missing answers show where the safeguards stop: two runaway generations (R6), which no post-generation check can recover; one arrival error and one one-minute wait from travel arithmetic, which neither check reads; one missing POI (coverage); and one repair that introduced new violations (R4).
 
 ### 5.4 Critical analysis and limitations
 
@@ -248,7 +256,9 @@ All figures are in `docs/figures/paper/` as PNG and PDF.
 
 ![Fig. A6](figures/paper/fig_latency_tokens.png)
 
-**Fig. A7.** [CSP: per-case LLM final stack time against Solution A time; drawn by `scripts/plot_paper_figures.py` once `docs/timing/csp_v2.csv` exists.]
+**Fig. A7.** Per-case time of Solution B (final stack) against Solution A, log scales. Below the diagonal Solution B answered first; arrows mark Solution A's timeouts at 800 s; hollow markers are invalid LLM answers.
+
+![Fig. A7](figures/paper/fig_llm_vs_csp.png)
 
 ### D. Results tables
 
@@ -276,12 +286,50 @@ All figures are in `docs/figures/paper/` as PNG and PDF.
 |---|---:|---:|---:|---:|
 | First plans valid | 23 | 17 | 21 | 61 |
 | Final answers valid | 23 | 20 | 23 | 66 |
+| Valid within the 800 s limit | 23 | 20 | 22 | 65 |
+| Timeouts at 800 s | 0 | 3 | 1 | 4 |
 | S1 retries / S5 repairs / S6 repairs | 0 / 0 / 0 | 1 / 1 / 1 | 0 / 2 / 3 | 1 / 3 / 4 |
 | Generations cut off at 128k tokens | 0 | 2 | 0 | 2 |
 | Median / max workflow time | 157.6 / 606.6 s | 231.3 / 1,012.8 s | 145.7 / 807.1 s | 190.4 / 1,012.8 s |
 | Safeguard share of model-call time | 12.0% | 11.3% (corner and uniform together) | | 11.5% |
 
 Per-case data for all 72 cases: `docs/timing/llm/final_stack_cases.csv`.
+
+**Table A6. Solution A against Solution B on all 72 cases**, 800 s limit per case, 1 run each (`docs/timing/csp_v2.csv`, `docs/timing/llm/final_stack_cases.csv`).
+
+| | Solution A, CSP | Solution B, final stack |
+|---|---:|---:|
+| Valid within 800 s | 69 | 65 |
+| Timeouts (visible) | 3 (`case_054`, `055`, `067`) | 4 (`case_031`, `046`, `047`, `072`) |
+| Invalid plans (silent) | 0 | 3 (`case_016`, `035`, `053`) |
+| Median time per case | 2.66 s | 190.4 s |
+| Fastest / slowest valid answer | 0.18 s / 443.5 s | 76.0 s / 795.5 s |
+| Cases under 1 s / 10 s / over 60 s | 31 / 43 / 19 | 0 / 0 / 72 |
+| Total time, timeouts at 800 s | 6,342 s | 18,629 s |
+| Time per valid answer | 92 s | 287 s |
+| Cases failed by both | 0 | 0 |
+
+By graph type, Solution A's median is 0.83 s (clustered), 9.99 s (corner) and 1.52 s (uniform); Solution B's is 157.6 s, 231.3 s and 145.7 s.
+
+| Case | Type, size, class | W | Solution A | Solution B |
+|---|---|---:|---:|---:|
+| `case_011` | clustered 5x10 c | 108 | 334.3 s | 118.4 s |
+| `case_024` | clustered 7x8 d | 120 | 212.5 s | 141.1 s |
+| `case_038` | corner 6x9 b | 69 | 443.5 s | 195.3 s |
+| `case_039` | corner 6x9 c | 67 | 275.0 s | 172.1 s |
+| `case_054` | uniform 6x8 b | 135 | timeout | 230.0 s |
+| `case_055` | uniform 6x8 c | 131 | timeout | 96.0 s |
+| `case_067` | uniform 5x11 c | 223 | timeout | 320.2 s |
+
+The 7 cases where Solution B returned a valid answer first.
+
+| W | Cases | Solution A median | Solution B median | A valid | B valid | B first and valid |
+|---|---:|---:|---:|---:|---:|---:|
+| Under 80 | 11 | 28.7 s | 278.2 s | 11 | 9 | 2 |
+| 80 to under 130 | 30 | 2.6 s | 216.4 s | 30 | 28 | 2 |
+| 130 and over | 31 | 1.0 s | 139.0 s | 28 | 28 | 3 |
+
+Solution A's results come from three `verify.py` logs and a rerun of the four cases that hit verify.py's 180 s limit: with 800 s, `case_059` solved in 268.5 s and the other three ran past the limit. Solution A ran on a teammate's machine; Solution B's time is almost all generation on the API side.
 
 **Table A3. Safeguard ledger, every non-trivial step** (from `docs/timing/llm/safeguard_ledger.csv`; steps that passed a valid plan unchanged are omitted).
 

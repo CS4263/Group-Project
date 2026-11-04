@@ -1,7 +1,7 @@
 """Draw the appendix figures for docs/SUMMARY.md from the committed CSVs in docs/timing/llm/.
 
-Run scripts/paper_tables.py first if the CSVs need rebuilding. If docs/timing/csp_v2.csv
-exists (columns: case, csp_s), the LLM against CSP figure is drawn as well.
+Run scripts/paper_tables.py first if the CSVs need rebuilding. The LLM against CSP figure
+reads docs/timing/csp_v2.csv, built from the verify.py logs by scripts/csp_logs_to_csv.py.
 
     python3 scripts/plot_paper_figures.py
 """
@@ -194,6 +194,8 @@ def final_times():
         med = statistics.median(float(x["wall_s"]) for x in r)
         ax.plot([med, med], [y - 0.3, y + 0.3], color=TEXT, linewidth=1.2)
         ax.text(med, y + 0.36, f"median {med:.0f} s", ha="center", fontsize=6, color=TEXT_2)
+    ax.axvline(800, color=MUTED, linestyle="--", linewidth=0.9)
+    ax.text(805, 2.55, "800 s limit", fontsize=6, color=TEXT_2)
     ax.set_yticks([2, 1, 0])
     ax.set_yticklabels([s[0] for s in SETS])
     ax.set_ylim(-0.6, 2.75)
@@ -280,31 +282,44 @@ def latency_tokens():
 
 
 def llm_vs_csp():
-    """Per-case time of the final stack against the CSP solver, drawn once CSP times exist."""
+    """Per-case time of the final stack against the CSP solver (docs/timing/csp_v2.csv)."""
     path = ROOT / "docs/timing/csp_v2.csv"
     if not path.exists():
         print("docs/timing/csp_v2.csv not found: skipped fig_llm_vs_csp")
         return
     with open(path) as fh:
-        csp = {r["case"]: float(r["csp_s"]) for r in csv.DictReader(fh)}
+        csp = {r["case"]: r for r in csv.DictReader(fh)}
     rows = [r for r in read("final_stack_cases.csv") if r["case"] in csp]
-    fig, ax = plt.subplots(figsize=(WIDTH, 3.0))
+    fig, ax = plt.subplots(figsize=(WIDTH, 3.6))
     tidy(ax, "both")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
     for name, color, marker in SETS:
-        sel = [x for x in rows if x["set"] == name]
-        for x in sel:
-            valid = x["outcome"] == "valid"
-            ax.scatter(csp[x["case"]], float(x["wall_s"]), marker=marker, s=20, linewidth=1,
-                       color=color if valid else SURFACE, edgecolor=color if not valid else SURFACE, zorder=3)
+        for x in (r for r in rows if r["set"] == name):
+            c, t = float(csp[x["case"]]["csp_s"]), float(x["wall_s"])
+            if csp[x["case"]]["outcome"] == "timeout":
+                ax.annotate("", xy=(c * 1.6, t), xytext=(c, t),
+                            arrowprops=dict(arrowstyle="-|>", color=color, linewidth=0.9))
+            if x["outcome"] == "valid":
+                ax.scatter(c, t, marker=marker, s=20, color=color, edgecolor=SURFACE, linewidth=0.8, zorder=3)
+            else:
+                ax.scatter(c, t, marker=marker, s=24, facecolor=SURFACE, edgecolor=color, linewidth=1.1, zorder=3)
         ax.scatter([], [], marker=marker, color=color, label=name)
-    top = max(max(csp.values()), max(float(r["wall_s"]) for r in rows)) * 1.05
-    ax.plot([0, top], [0, top], color=MUTED, linestyle="--", linewidth=1)
-    ax.set_xlabel("CSP solver time (s)")
-    ax.set_ylabel("LLM final stack time (s)")
-    ax.legend(fontsize=6.5, loc="upper left", title="hollow: invalid LLM answer", title_fontsize=6)
-    ax.set_title("Per case: below the line the LLM answered first", loc="left")
+    lo, hi = 0.1, 2000
+    ax.plot([lo, hi], [lo, hi], color=MUTED, linestyle="--", linewidth=1)
+    ax.axhline(800, color=MUTED, linestyle=":", linewidth=0.9)
+    ax.axvline(800, color=MUTED, linestyle=":", linewidth=0.9)
+    ax.text(0.12, 860, "800 s limit", fontsize=6, color=TEXT_2)
+    ax.text(420, 62, "LLM first", fontsize=6.5, color=TEXT_2, ha="center")
+    ax.text(2.0, 1400, "CSP first", fontsize=6.5, color=TEXT_2, ha="center")
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(50, hi)
+    ax.set_xlabel("Solution A, CSP solver time (s, log scale)")
+    ax.set_ylabel("Solution B, final stack time (s, log scale)")
+    ax.legend(fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
+              title="hollow: invalid LLM answer; arrow: CSP timed out at 800 s", title_fontsize=6)
+    ax.set_title("Per case: who answered first", loc="left")
     save(fig, "fig_llm_vs_csp")
-
 
 if __name__ == "__main__":
     pipeline()

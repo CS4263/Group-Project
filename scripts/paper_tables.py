@@ -7,7 +7,8 @@ afterwards. The checker plays no part in the runs; it only scores the saved atte
 runs_v2.csv: outcomes, times and tokens of every v2 run.
 
 final_stack_cases.csv: the final stack on all 72 cases, with W, total POIs, first-plan
-outcome, planning output tokens and seconds per stage.
+outcome, planning output tokens and seconds per stage. outcome_800s applies the 800 s limit
+used to compare with Solution A: a case whose workflow ran past it is a timeout.
 
 Paper labels (old labels in brackets): S1 proof rule and retry [S1+S2], S2 whole-plan review
 [S4], S3 recheck and abstain [S7], S5 factored duration check [S9], S6 temporal check [S10].
@@ -122,6 +123,7 @@ def classify(before, flagged, after):
     return "no input"
 
 
+TIME_LIMIT = 800  # seconds; the limit both solutions are compared under, past it a case is a timeout
 SIZES = ["5x9", "6x8", "5x10", "6x9", "5x11", "7x8"]
 FIRST_CASE = {"clustered": 1, "corner": 25, "uniform": 49}
 
@@ -138,6 +140,7 @@ def final_stack_row(record, instance, case_set):
     days, per_day = map(int, size.split("x"))
     return {"case": record["case"], "set": case_set, "size": size, "class": cls, "W": widths[size][cls],
             "pois": days * per_day, "first_plan": first, "outcome": record["eval"]["outcome"],
+            "outcome_800s": "timeout" if record["wall_s"] > TIME_LIMIT else record["eval"]["outcome"],
             "calls": record["calls"], "wall_s": round(record["wall_s"], 1),
             **{f"{role}_s": round(seconds.get(role, 0), 1) for role in
                ("plan", "unproven", "duration_check", "duration_fix", "temporal_check", "temporal_fix")},

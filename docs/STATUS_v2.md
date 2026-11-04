@@ -89,6 +89,26 @@ Under 60 s: `case_003` (50.6 s), `case_028` (57.0 s), `case_062` (45.5 s).
 
 ![uniform](timing/median3/uniform/fig_uniform.png)
 
+### Improved solver on all 72 cases
+
+The medians above are from the earlier solver, which was used to choose the cases. The improved `solution.py` was then run on all 72 cases with `verify.py`: one case at a time, 1 run per case, on a teammate's machine. Time is the wall time of `solution.solve` (setup and search); `verify.py` checks every returned plan with its own rule code and never reads the answer keys. **The time limit is 800 s**: past it a case counts as a timeout.
+
+The results come from three `verify.py` logs (in `logs/`, git ignored) and one rerun. In the run that covered `case_054` to `case_072`, verify.py's 180 s limit was in force and four cases hit it; the teammate reran those four with the 800 s limit: `case_059` then found a valid plan in 268.542 s (travel 638), and `case_054`, `case_055` and `case_067` ran past 800 s. Every other case finished well inside 800 s (the longest, `case_038`, took 443.5 s), so the 800 s limit applies to every case. `scripts/csp_logs_to_csv.py` collects the logs and the rerun into [csp_v2.csv](timing/csp_v2.csv) and checks that each case appears exactly once.
+
+| | Clustered | Corner | Uniform | All 72 |
+|---|---:|---:|---:|---:|
+| Valid | 24 | 24 | 21 | 69 |
+| Timeout at 800 s | 0 | 0 | 3 | 3 |
+| Invalid or unproven | 0 | 0 | 0 | 0 |
+| Median time | 0.83 s | 9.99 s | 1.52 s | 2.66 s |
+| Longest valid solve | 334.3 s | 443.5 s | 268.5 s | 443.5 s |
+| Under 1 s / under 10 s / over 60 s | 13 / 14 / 4 | 7 / 12 / 9 | 11 / 17 / 6 | 31 / 43 / 19 |
+
+- **The improved solver is far faster than the one the cases were chosen with.** On clustered, its median is 0.83 s against the earlier 211.1 s, and it is faster on 23 of 24 cases. The rising curves above no longer describe it: its time follows size only weakly (Spearman +0.27 over all 72; +0.58 on corner, +0.16 on clustered and uniform).
+- **Its time is bimodal.** 31 cases solve in under 1 s, but 19 take over 60 s and 3 do not finish in 800 s. By size, the medians range from 0.6 s (6x8) to 39.0 s (5x10).
+- **All three timeouts are uniform cases** (`case_054` and `case_055` at 6x8, `case_067` at 5x11), and the final LLM stack returned valid plans for all three.
+- **The same 800 s limit applies to the LLM** when the two are compared: 4 final-stack cases ran past it and count as timeouts (`outcome_800s` in `docs/timing/llm/final_stack_cases.csv`), leaving it valid on 65 of 72.
+
 ## Timing: CP-SAT
 
 CP-SAT is planned to be adapted for use as our checker, not as Solution A. Solution A remains the CSP backtracking solver. The timings below record the existing CP-SAT experiment; CP-SAT comparisons have been removed from [TRADEOFF.md](TRADEOFF.md).
@@ -538,7 +558,7 @@ The clustered column is the [S10 clustered run](#s10-clustered-results). No API 
 
 **Window slack.** In clustered, W rose with size (Spearman +0.70), so the two could not be separated. In corner and uniform they are close to independent (W against total POIs -0.04 and +0.19), which makes these sets a cleaner test. Here, planning-call output tokens follow W only weakly (-0.06 corner, -0.30 uniform, -0.27 both; truncated calls excluded) and size slightly more (+0.39, +0.24, +0.30). Workflow time gives -0.26 and -0.30 against W, +0.37 and +0.23 against size. So these single runs do not support slack as the main driver of LLM time outside clustered. The controlled W sweep remains the test that can settle it.
 
-**Against Solution A:** not compared here. The full 72-case classical run is in progress; the comparison belongs in [TRADEOFF.md](TRADEOFF.md) once it is complete.
+**Against Solution A:** both solutions are compared under an 800 s limit. The LLM run had no limit, so its 4 cases over 800 s count as timeouts afterwards: `case_031` (928.6 s) and `case_047` (882.2 s), both cut off at the token ceiling; `case_046` (1,012.8 s), an invalid plan; and `case_072` (807.1 s), a valid plan. Under the limit the final stack is valid on 65 of 72 (3 invalid, 4 timeouts), against the improved CSP solver's 69 of 72 (3 timeouts) with a median of 2.66 s ([Improved solver on all 72 cases](#improved-solver-on-all-72-cases)). The LLM returned a valid answer before the solver finished on 7 cases (`case_011`, `case_024`, `case_038`, `case_039`, and the three solver timeouts `case_054`, `case_055`, `case_067`). No case failed under both solutions. The full comparison is in [TRADEOFF.md](TRADEOFF.md#final-comparison-on-all-72-cases).
 
 ## Evaluation plan for `feat/llm-runs-v2`
 
@@ -634,6 +654,7 @@ python3 -m llm_solution.evaluate --client api \
   --out results/cases_v2/api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6
 ```
 
+- [x] Compare the final stack with the improved CSP solver on all 72 cases, with an 800 s limit for Solution A: see [Improved solver on all 72 cases](#improved-solver-on-all-72-cases) and [TRADEOFF.md](TRADEOFF.md#final-comparison-on-all-72-cases).
 - [ ] Run API Base (`schema`, `v5`) on corner (`--cases 25-48`) and uniform (`--cases 49-72`), using distinct output folders for each set.
 - [ ] Repeat principal comparisons where feasible; report the number of runs and uncertainty rather than interpreting small single-run differences as established improvements.
 - [ ] Run the controlled W sweep for Solution A and the final Solution B; update the trade-off analysis with results by graph type and slack.
@@ -647,6 +668,7 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 
 - `input/`, `output/`: the 72 cases and answer keys, byte-identical to the instances timed in the experiment folder.
 - `docs/timing/median3/<type>/`: `runs_1.csv` to `runs_3.csv`, `medians.csv` (its `case` column is the size step 1 to 6, not the file number), `widths.json`, `fig_<type>.png` and `.pdf`.
+- `docs/timing/csp_v2.csv`: the improved CSP solver on all 72 cases (seconds, outcome, travel, and the log or rerun each result comes from), built by `scripts/csp_logs_to_csv.py` from the `verify.py` logs in the ignored `logs/` folder.
 - `docs/timing/cpsat/results.csv`: the CP-SAT run.
 - `docs/timing/llm/s10_replay_six.csv`: six-plan S10 replay outcomes, costs, violations and source hashes; selection and raw replay records remain in `results/cases_v2/replay_temporal_check_six/`.
 - `docs/timing/llm/base_s1_api_clustered.csv`: imported API Base and combined-S1 outcomes, timings, tokens and violations for all 24 clustered cases.
@@ -660,6 +682,6 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - A second smoothing pass was stopped on 2026-10-31 before it produced any measured results, so the rise breaks above stand as measured.
 - The case pictures (`scripts/draw_cases.py`) have not been drawn for this set.
 - The selected stack has one run on all 72 cases: 66 valid, 6 invalid. API Base exists for clustered only; Base on corner and uniform is listed in the evaluation plan.
-- The S10 clustered run is complete: 23 valid, 1 invalid, with all initial plans unchanged. The API Base/combined-S1 comparisons are complete. S1 + S9 + S10 is selected for final evaluation. Complete the API Base corner/uniform runs and the slack sweep.
+- The S10 clustered run is complete: 23 valid, 1 invalid, with all initial plans unchanged. The API Base/combined-S1 comparisons are complete. S1 + S9 + S10 is selected for final evaluation. Complete the API Base corner/uniform runs and the slack sweep. The six-plan replay exercised S10 detection/repair separately; the full clustered run triggered no repairs.
 - Two corner planning calls (`case_031`, `case_047`) hit the 128,000 output token cap and returned no plan. The cap is already the model maximum, so it cannot be raised.
-- Compare the 72-case LLM results with Solution A once the full classical run is complete. The six-plan replay exercised S10 detection/repair separately; the full run triggered no repairs.
+- The improved CSP solver has 1 run per case on a teammate's machine, collected from three logs and one rerun; its times are not medians, and the machine differs from the earlier CSP timings.
