@@ -2,6 +2,52 @@
 
 Solution A is the course's CSP backtracking solver. Every plan it returns is valid, by construction. Solution B is the LLM planner, which writes the whole itinerary itself and comes with no guarantee. This document weighs the two on correctness, speed, cost and predictability, and says when each one is the better choice.
 
+## Final comparison on all 72 cases
+
+Solution A is the improved CSP solver, 1 run per case through `verify.py` ([STATUS_v2.md](STATUS_v2.md#improved-solver-on-all-72-cases), [csp_v2.csv](timing/csp_v2.csv)). Solution B is the final stack, Base + S1 + S9 + S10 (`schema_proof_durations_temporal`, prompt `v6`), 1 API run per case ([final_stack_cases.csv](timing/llm/final_stack_cases.csv)). **Both are held to an 800 s limit**: a case that takes longer counts as a timeout. The LLM run itself had no limit, so its 4 cases over 800 s (`case_031` 928.6 s and `case_047` 882.2 s, both cut off at the token ceiling; `case_046` 1,012.8 s, an invalid plan; `case_072` 807.1 s, a valid plan) are counted as timeouts afterwards (`outcome_800s`). This section supersedes the speed conclusions below, which were drawn against the earlier, much slower solver.
+
+| | Solution A, CSP | Solution B, final stack |
+|---|---:|---:|
+| Valid within 800 s | 69 of 72 | 65 of 72 |
+| Timeouts at 800 s (visible) | 3 | 4 |
+| Invalid plans (silent) | 0 | 3 |
+| Median time (timeouts at 800 s) | 2.66 s | 190.4 s |
+| Fastest / longest valid answer | 0.18 s / 443.5 s | 76.0 s / 795.5 s |
+| Cases under 10 s | 43 | 0 |
+| Total time over 72 cases (timeouts at 800 s) | 6,342 s | 18,629 s |
+
+**Solution A is faster on almost every case.** On the 62 cases both solved, the LLM's time is a median of 111 times the solver's. The LLM cannot be fast on an easy case: writing out a full itinerary for 45 to 56 POIs takes it at least 76 s, while 31 cases solve in under a second.
+
+**The LLM was first with a valid answer on 7 cases:**
+
+| Case | Type, size, class | W | CSP | LLM |
+|---|---|---:|---:|---:|
+| `case_011` | clustered 5x10 c | 108 | 334.3 s | 118.4 s |
+| `case_024` | clustered 7x8 d | 120 | 212.5 s | 141.1 s |
+| `case_038` | corner 6x9 b | 69 | 443.5 s | 195.3 s |
+| `case_039` | corner 6x9 c | 67 | 275.0 s | 172.1 s |
+| `case_054` | uniform 6x8 b | 135 | timeout | 230.0 s |
+| `case_055` | uniform 6x8 c | 131 | timeout | 96.0 s |
+| `case_067` | uniform 5x11 c | 223 | timeout | 320.2 s |
+
+These are the cases where the solver's search runs long; on the other 65 the LLM answered later, not validly, or not within 800 s.
+
+**The two fail on different cases.** Every one of the LLM's 7 failures (invalid: `case_016`, `035`, `053`; timeout: `031`, `046`, `047`, `072`) was solved by the CSP, in 0.26 s to 318.8 s, and every CSP timeout was solved by the LLM. No case failed under both. Their times are only loosely related (Spearman +0.41 between the two times per case), so a case that is slow for the solver is not reliably slow for the LLM.
+
+**How the failures show differs.** The solver's 3 failures are timeouts: the user knows there is no answer. Of the LLM's 7 failures, 4 are timeouts too, but 3 are plans that look exactly like the valid ones: 3 of the 68 plans it returned within 800 s (4.4%) are wrong, with no warning.
+
+**Window slack no longer favours the LLM.** Against the earlier solver, wide windows were the LLM's strongest band. Against the improved one:
+
+| W | Cases | CSP median | LLM median | CSP valid | LLM valid | LLM first and valid |
+|---|---:|---:|---:|---:|---:|---:|
+| Under 80 | 11 | 28.7 s | 278.2 s | 11 | 9 | 2 |
+| 80 to under 130 | 30 | 2.6 s | 216.4 s | 30 | 28 | 2 |
+| 130 and over | 31 | 1.0 s | 139.0 s | 28 | 28 | 3 |
+
+Both get faster as windows widen, the solver far more so. The 3 wide-window wins are all solver timeouts, not cases where the LLM was simply quicker.
+
+**Caveats.** Each side has 1 run per case. The solver ran on a teammate's machine; its times are machine dependent, while the LLM's are almost all generation on the API side (7.33 s per 1,000 output tokens). The solver results come from three logs and a rerun of four cases at the 800 s limit; every solver case that finished did so in under 444 s. The LLM ran without a limit and was cut to 800 s afterwards; `case_072` (807.1 s) would have been valid with 8 more seconds. The cases were chosen with the earlier solver's times, so they are not a random sample for the improved one.
+
 ## Updated API results and improved CSP comparison
 
 The last safeguard candidate, **Base + combined S1 + S9 + S10**, returned **23 valid answers out of 24 (95.8%)**, one invalid answer and no abstentions or infeasibility claims. The run used `schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort through the API. See [STATUS_v2.md](STATUS_v2.md#s10-clustered-results) and [per-case data](timing/llm/s10_clustered.csv).
@@ -34,9 +80,9 @@ The improved local CSP changes the speed comparison. Its three cases initially r
 | `case_023` | 112.1 | 232.3 | CSP |
 | `case_024` | 212.5 | 141.1 | LLM |
 
-These are single runs, not repeated estimates. Timeout is failure to finish within a limit, not a measured solve time. A full comparison with the improved CSP across all 72 cases remains outstanding.
+These are single runs, not repeated estimates. Timeout is failure to finish within a limit, not a measured solve time. The comparison across all 72 cases is in [Final comparison on all 72 cases](#final-comparison-on-all-72-cases).
 
-**Scope of the historical analysis below:** the tables and speed claims below use the older WSL CSP medians and four CLI LLM runs. They remain evidence about those recorded configurations, not current speed guarantees against the improved local solver. In particular, the earlier wide-window advantage must be reassessed against the improved solver before presenting it as a final conclusion.
+**Scope of the historical analysis below:** the tables and speed claims below use the older WSL CSP medians and four CLI LLM runs on the clustered cases. They remain evidence about those recorded configurations only. Against the improved solver, the earlier wide-window advantage does not hold: see [Final comparison on all 72 cases](#final-comparison-on-all-72-cases).
 
 ## Data
 
@@ -191,19 +237,21 @@ A user of Solution B can predict neither the wait for a given case nor whether i
 
 ## When each solution is the better choice
 
+Revised with the improved solver on all 72 cases ([Final comparison on all 72 cases](#final-comparison-on-all-72-cases)); the earlier table gave Solution B the wide-window cases, which no longer holds.
+
 | Situation | Better choice | Why |
 |---|---|---|
-| Tight windows (W under 80) | Solution A | Faster on almost every case, and always valid |
-| A wrong plan is costly | Solution A | Solution B gives no guarantee and no warning |
+| Almost any case in this set | Solution A | Median 2.66 s against 190.4 s, and every answer it gives is valid |
+| A wrong plan is costly | Solution A | Solution B gives no guarantee and no warning: 3 of the 68 plans it returned within 800 s were invalid |
 | The case may be impossible | Solution A | It can prove there is no valid plan; Solution B can only claim it |
 | The same answer is needed each time | Solution A | Solution B gives a different plan each run |
-| Wide windows on large cases, and a wrong answer is cheap or will be checked | Solution B | 3 to 5 times faster, and its time does not grow with size |
+| The solver has not finished after a few minutes | Solution B as a fallback, with its plan checked | It returned valid plans on all 3 solver timeouts and was first on 7 cases where the search ran long; no case failed under both |
 
 ## Not yet covered
 
 1. **Impossible cases.** Solution A can prove that a case has no valid itinerary; Solution B can only claim it. This half of correctness cannot be measured until the case set has impossible cases.
-2. **Corner and uniform.** All numbers here are from the 24 clustered cases.
-3. **Same machine.** Solution A was timed on a WSL laptop with about 10 solves at once, Solution B on a Mac through the CLI, and the S8 run on a second laptop.
+2. **Corner and uniform.** Covered for the final stack and the improved solver in [Final comparison on all 72 cases](#final-comparison-on-all-72-cases); the historical sections below use the 24 clustered cases only.
+3. **Same machine.** The improved solver ran on a teammate's machine and the final stack through the API; the historical sections used a WSL laptop with about 10 solves at once for Solution A, a Mac through the CLI for Solution B, and a second laptop for the S8 run.
 4. **Run to run noise.** The repeat runs, planned after all safeguard runs, will give confidence intervals and the share of cases valid in every run.
 5. **Slack as the cause.** W rises with size in this set (Spearman +0.70); a sweep of W on fixed instances would show whether slack itself drives Solution B's time.
-6. **Incremental S10 benefit.** The API run above is complete, but no S10 repair was triggered. Its ability to detect and repair targeted failures still needs direct evidence; full S9 run findings are recorded in STATUS_v2.md.
+6. **Incremental S10 benefit.** No S10 repair was triggered on clustered. On corner and uniform it repaired 2 plans into valid ones and made 1 repair that introduced new errors ([STATUS_v2.md](STATUS_v2.md#selected-stack-on-corner-and-uniform)).
