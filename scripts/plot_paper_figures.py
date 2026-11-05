@@ -152,23 +152,20 @@ def configs():
     fig, ax = plt.subplots(figsize=(WIDTH, 2.8))
     tidy(ax, "both")
     for r in rows:
-        final = r["run"] == "Final API"
-        cli = r["run"].endswith("CLI")
+        final = r["run"] == "Final"
         x, y = float(r["total_call_s"]) / 3600, int(r["valid"])
-        ax.scatter(x, y, s=34, marker="s" if cli else "o", color=ORANGE if final else BLUE,
-                   edgecolor=SURFACE, linewidth=1.5, zorder=3)
+        ax.scatter(x, y, s=34, marker="o", color=ORANGE if final else BLUE, edgecolor=SURFACE, linewidth=1.5, zorder=3)
         extra = f", {r['abstained']} withheld" if int(r["abstained"]) else ""
         extra += f", {r['false_infeasible']} false claim" if int(r["false_infeasible"]) else ""
-        dx, dy, ha = {"S4 stack CLI": (-6, 3, "right"), "S1 API": (0, -11, "center"),
-                      "Final API": (6, 4, "left")}.get(r["run"], (5, 3, "left"))
-        label = "Final stack API" if final else r["run"]
+        dx, dy, ha = {"S1+S2+S3+S4": (-6, 3, "right"), "S1": (0, -11, "center"),
+                      "Final": (6, 4, "left")}.get(r["run"], (5, 3, "left"))
+        label = "Final stack" if final else r["run"]
         ax.annotate(f"{label}{extra}", (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=6,
                     ha=ha, color=TEXT if final else TEXT_2)
     ax.set_xlabel("total model-call time on the 24 clustered cases (hours)")
     ax.set_ylabel("valid answers of 24")
     ax.set_ylim(17, 24.5)
-    ax.legend(handles=[plt.Line2D([], [], marker="o", color=BLUE, linestyle="", label="API run"),
-                       plt.Line2D([], [], marker="s", color=BLUE, linestyle="", label="CLI run"),
+    ax.legend(handles=[plt.Line2D([], [], marker="o", color=BLUE, linestyle="", label="configuration"),
                        plt.Line2D([], [], marker="o", color=ORANGE, linestyle="", label="final stack")],
               loc="lower right", fontsize=6.5)
     ax.set_title("Correctness against cost, one run per configuration", loc="left")

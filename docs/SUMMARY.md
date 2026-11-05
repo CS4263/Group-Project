@@ -125,7 +125,7 @@ Draft of three sections of the group report (LNCS, 5 page body limit for the who
 
 **[P2]** **Rejected safeguards.**
 
-- **S2 Whole-plan self review (Self-Refine [8]):** the model reviews its entire plan and returns a verdict and a revision. *Evidence against it:* over 120 reviews it fixed 5 invalid plans but turned 9 valid plans invalid, and turned 1 invalid plan into a false infeasibility claim (Fig. A2). Damage concentrated in the API runs, where reviews repeatedly hallucinated an extra day (R3); we did not isolate why the API runs differed from the CLI runs. This matches the finding that intrinsic self-correction without external feedback often degrades correct answers [9,10,11].
+- **S2 Whole-plan self review (Self-Refine [8]):** the model reviews its entire plan and returns a verdict and a revision. *Evidence against it:* over 120 reviews it fixed 5 invalid plans but turned 9 valid plans invalid, and turned 1 invalid plan into a false infeasibility claim (Fig. A2). Damage concentrated in two of the five runs that used it, where reviews repeatedly hallucinated an extra day (R3); we did not isolate why those runs differed. This matches the finding that intrinsic self-correction without external feedback often degrades correct answers [9,10,11].
 - **S3 Recheck and abstain:** a second review of any plan the first review called incorrect, withholding the answer if it is still called incorrect (selective prediction [4]). It withheld 6 invalid answers and 1 valid one, but all 6 invalid answers were S2's own damage: S3 mostly cleaned up after another safeguard. With S2 and S3 together, valid answers fell from 22 first plans to 18 final answers in one run.
 - **S4 Worked times in the answer (scratchpads [12], chain of thought [13]):** every stop writes its travel, arrival, start, duration and end. It did not reduce time arithmetic errors, cost 19% more output tokens, and showed that a correct trace can hide a wrong input (R5).
 
@@ -258,22 +258,21 @@ All figures are in `docs/figures/paper/` as PNG and PDF.
 
 ### E. Results tables
 
-**Table A1. Every v2 run** (one run per case; from `docs/timing/llm/runs_v2.csv`). Paper labels; CLI runs include a few seconds of CLI startup per call.
+**Table A1. Every v2 run** (one run per case; from `docs/timing/llm/runs_v2.csv`), with paper labels.
 
 | Run | Cases | Valid | Invalid | Withheld | False infeasible | Median s | Max s | Model-call s | Input / output tokens |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Base, CLI | clustered | 21 | 3 | 0 | 0 | 161.9 | 562.7 | 5,056.1 | 502k / 697k |
-| S1 + S2, CLI | clustered | 22 | 2 | 0 | 0 | 136.8 | 658.5 | 5,162.8 | 1,063k / 741k |
-| S1 + S2 + S3, CLI | clustered | 22 | 1 | 1 | 0 | 154.6 | 410.1 | 4,454.9 | 1,113k / 629k |
-| S1 + S2 + S3 + S4, CLI | clustered | 23 | 1 | 0 | 0 | 164.9 | 658.8 | 4,992.1 | 1,240k / 747k |
-| Base, API | clustered | 20 | 4 | 0 | 0 | 124.0 | 897.6 | 4,799.9 | 501k / 656k |
-| S1, API | clustered | 23 | 1 | 0 | 0 | 196.1 | 636.4 | 5,146.9 | 512k / 712k |
-| S1 + S2 + S3 + S5, API | clustered | 18 | 0 | 6 | 0 | 181.7 | 514.7 | 5,152.0 | 1,276k / 733k |
-| S1 + S2 + S5, API | clustered | 19 | 4 | 0 | 1 | 184.6 | 812.9 | 6,129.7 | 1,116k / 849k |
-| S1 + S5, API | clustered | 21 | 3 | 0 | 0 | 140.1 | 979.5 | 6,035.8 | 605k / 827k |
-| **Final (S1 + S5 + S6), API** | clustered | 23 | 1 | 0 | 0 | 157.6 | 606.6 | 5,189.8 | 856k / 761k |
-| **Final (S1 + S5 + S6), API** | corner | 20 | 4 | 0 | 0 | 231.3 | 1,012.8 | 8,840.3 | 885k / 1,264k |
-| **Final (S1 + S5 + S6), API** | uniform | 23 | 1 | 0 | 0 | 145.7 | 807.1 | 5,028.8 | 967k / 751k |
+| Base | clustered | 20 | 4 | 0 | 0 | 124.0 | 897.6 | 4,799.9 | 501k / 656k |
+| S1 | clustered | 23 | 1 | 0 | 0 | 196.1 | 636.4 | 5,146.9 | 512k / 712k |
+| S1 + S2 | clustered | 22 | 2 | 0 | 0 | 136.8 | 658.5 | 5,162.8 | 1,063k / 741k |
+| S1 + S2 + S3 | clustered | 22 | 1 | 1 | 0 | 154.6 | 410.1 | 4,454.9 | 1,113k / 629k |
+| S1 + S2 + S3 + S4 | clustered | 23 | 1 | 0 | 0 | 164.9 | 658.8 | 4,992.1 | 1,240k / 747k |
+| S1 + S2 + S3 + S5 | clustered | 18 | 0 | 6 | 0 | 181.7 | 514.7 | 5,152.0 | 1,276k / 733k |
+| S1 + S2 + S5 | clustered | 19 | 4 | 0 | 1 | 184.6 | 812.9 | 6,129.7 | 1,116k / 849k |
+| S1 + S5 | clustered | 21 | 3 | 0 | 0 | 140.1 | 979.5 | 6,035.8 | 605k / 827k |
+| **Final (S1 + S5 + S6)** | clustered | 23 | 1 | 0 | 0 | 157.6 | 606.6 | 5,189.8 | 856k / 761k |
+| **Final (S1 + S5 + S6)** | corner | 20 | 4 | 0 | 0 | 231.3 | 1,012.8 | 8,840.3 | 885k / 1,264k |
+| **Final (S1 + S5 + S6)** | uniform | 23 | 1 | 0 | 0 | 145.7 | 807.1 | 5,028.8 | 967k / 751k |
 | **Final, all 72** | all | **66** | **6** | 0 | 0 | 190.4 | 1,012.8 | 19,058.8 | 2,708k / 2,776k |
 
 **Table A2. Final stack by graph type.**
@@ -290,6 +289,67 @@ All figures are in `docs/figures/paper/` as PNG and PDF.
 | Safeguard share of model-call time | 12.0% | 11.3% (corner and uniform together) | | 11.5% |
 
 Per-case data for all 72 cases: `docs/timing/llm/final_stack_cases.csv`.
+
+**Table A3. Safeguard ledger, every non-trivial step** (from `docs/timing/llm/safeguard_ledger.csv`; steps that passed a valid plan unchanged are omitted).
+
+| Run | Case | Safeguard | Before | After | Result |
+|---|---|---|---|---|---|
+| S1 + S2 | 003 | S2 | missing POI | missing POI | flagged, not fixed |
+| S1 + S2 | 007 | S2 | time mismatch | valid | fixed |
+| S1 + S2 | 015 | S2 | window close | window close | missed |
+| S1 + S2 | 020 | S2 | early arrival | valid | fixed |
+| S1 + S2 + S3 | 007 | S2 | duration | duration | missed |
+| S1 + S2 + S3 | 021 | S2, then S3 | valid | time mismatch, then withheld | damaged, withheld |
+| S1 + S2 + S3 + S4 | 010 | S2 | duration | duration | missed |
+| S1 + S2 + S3 + S5 | 005, 006, 007, 013, 015 | S2, then S3 | valid | wrong day count, then withheld | damaged, withheld |
+| S1 + S2 + S3 + S5 | 008 | S2, then S3 | valid | valid, then withheld | withheld valid |
+| S1 + S2 + S3 + S5 | 019 | S2 | early arrival | valid | fixed |
+| S1 + S2 + S3 + S5 | 024 | S2 | window close | valid | fixed |
+| S1 + S2 + S5 | 001 | S2 | missing POI | valid | fixed |
+| S1 + S2 + S5 | 003 | S2, then S5 | duration, missing POI | unchanged | S2 not fixed; S5 missed |
+| S1 + S2 + S5 | 005, 006, 023 | S2 | valid | wrong day count | damaged |
+| S1 + S2 + S5 | 015 | S2 | missing POI, window close | infeasibility claim | turned into a false claim |
+| S1 + S2 + S5 | 013, 014, 019, 021 | S2 | valid | valid | harmless false alarm |
+| S1 + S5 | 017 | S5 | duration, window close | window close | duration fixed, other error left |
+| S1 + S5 | 019 | S5 | early arrival | early arrival | out of scope |
+| Final | 016 | S5, S6 | waiting | waiting | out of scope |
+| Final | 028 | S6 | early arrival | valid | fixed |
+| Final | 032 | S5 | duration | valid | fixed |
+| Final | 035 | S5, S6 | time mismatch | time mismatch | out of scope |
+| Final | 039 | S1 | unproven claim | valid | retried into valid |
+| Final | 046 | S5, S6 | missing POI | missing POI | out of scope |
+| Final | 051 | S5 | duration | valid | fixed |
+| Final | 053 | S6 | early arrival | two window close | repair introduced errors |
+| Final | 054 | S6 | early arrival | valid | fixed |
+| Final | 063 | S5 | valid | valid | harmless false alarm |
+| Final | 069 | S6 | valid | valid | harmless false alarm |
+
+**Table A4. Targeted replays on saved plans** (no new generation, so the exact failure is retested).
+
+| Replay | Plan | Result |
+|---|---|---|
+| S5 | `case_010`, P16 visit 30 min, required 60 | flagged P16; fix made the plan valid |
+| S5 | `case_007`, P45 visit 30 min, required 60 | flagged P45; fix made the plan valid |
+| S5 | `case_010`, valid control | no flag |
+| S6 | `case_011`, P10 ends 772, closes 752 | missed: copied both values, judged the window valid |
+| S6 | `case_016`, P54 starts 696, opens 698 | flagged; repair fixed the opening error, a separate travel error remained |
+| S6 | `case_003`, `case_004`, `case_017`, `case_018`, valid controls | no flags |
+
+The S6 replay sample was fixed by a written rule, with source hashes recorded, before any API call (`results/cases_v2/replay_temporal_check_six/selection.json`).
+
+**Table A5. Violations in first plans**, all 12 runs on the v2 cases (288 first plans, 33 not valid; a plan can have several).
+
+| Violation | First plans |
+|---|---:|
+| Arrival before opening | 9 |
+| Visit starts before opening | 8 |
+| Wrong visit duration | 7 |
+| Time does not add up from travel | 6 |
+| POI never visited | 6 |
+| Visit ends after closing | 5 |
+| Generation cut off, no plan | 3 |
+| Waiting before a visit | 2 |
+| Infeasibility claim on a solvable case | 1 |
 
 **Table A6. Solution A against Solution B on all 72 cases**, 800 s limit per case, 1 run each (`docs/timing/csp_v2.csv`, `docs/timing/llm/final_stack_cases.csv`).
 
@@ -327,72 +387,11 @@ The 7 cases where Solution B returned a valid answer first.
 
 Solution A's results come from three `verify.py` logs and a rerun of the four cases that hit verify.py's 180 s limit: with 800 s, `case_059` solved in 268.5 s and the other three ran past the limit. Solution A ran on a teammate's machine; Solution B's time is almost all generation on the API side.
 
-**Table A3. Safeguard ledger, every non-trivial step** (from `docs/timing/llm/safeguard_ledger.csv`; steps that passed a valid plan unchanged are omitted).
-
-| Run | Case | Safeguard | Before | After | Result |
-|---|---|---|---|---|---|
-| S1 + S2, CLI | 003 | S2 | missing POI | missing POI | flagged, not fixed |
-| S1 + S2, CLI | 007 | S2 | time mismatch | valid | fixed |
-| S1 + S2, CLI | 015 | S2 | window close | window close | missed |
-| S1 + S2, CLI | 020 | S2 | early arrival | valid | fixed |
-| S1 + S2 + S3, CLI | 007 | S2 | duration | duration | missed |
-| S1 + S2 + S3, CLI | 021 | S2, then S3 | valid | time mismatch, then withheld | damaged, withheld |
-| S1 + S2 + S3 + S4, CLI | 010 | S2 | duration | duration | missed |
-| S1 + S2 + S3 + S5, API | 005, 006, 007, 013, 015 | S2, then S3 | valid | wrong day count, then withheld | damaged, withheld |
-| S1 + S2 + S3 + S5, API | 008 | S2, then S3 | valid | valid, then withheld | withheld valid |
-| S1 + S2 + S3 + S5, API | 019 | S2 | early arrival | valid | fixed |
-| S1 + S2 + S3 + S5, API | 024 | S2 | window close | valid | fixed |
-| S1 + S2 + S5, API | 001 | S2 | missing POI | valid | fixed |
-| S1 + S2 + S5, API | 003 | S2, then S5 | duration, missing POI | unchanged | S2 not fixed; S5 missed |
-| S1 + S2 + S5, API | 005, 006, 023 | S2 | valid | wrong day count | damaged |
-| S1 + S2 + S5, API | 015 | S2 | missing POI, window close | infeasibility claim | turned into a false claim |
-| S1 + S2 + S5, API | 013, 014, 019, 021 | S2 | valid | valid | harmless false alarm |
-| S1 + S5, API | 017 | S5 | duration, window close | window close | duration fixed, other error left |
-| S1 + S5, API | 019 | S5 | early arrival | early arrival | out of scope |
-| Final, API | 016 | S5, S6 | waiting | waiting | out of scope |
-| Final, API | 028 | S6 | early arrival | valid | fixed |
-| Final, API | 032 | S5 | duration | valid | fixed |
-| Final, API | 035 | S5, S6 | time mismatch | time mismatch | out of scope |
-| Final, API | 039 | S1 | unproven claim | valid | retried into valid |
-| Final, API | 046 | S5, S6 | missing POI | missing POI | out of scope |
-| Final, API | 051 | S5 | duration | valid | fixed |
-| Final, API | 053 | S6 | early arrival | two window close | repair introduced errors |
-| Final, API | 054 | S6 | early arrival | valid | fixed |
-| Final, API | 063 | S5 | valid | valid | harmless false alarm |
-| Final, API | 069 | S6 | valid | valid | harmless false alarm |
-
-**Table A4. Targeted replays on saved plans** (no new generation, so the exact failure is retested).
-
-| Replay | Plan | Result |
-|---|---|---|
-| S5 | `case_010`, P16 visit 30 min, required 60 | flagged P16; fix made the plan valid |
-| S5 | `case_007`, P45 visit 30 min, required 60 | flagged P45; fix made the plan valid |
-| S5 | `case_010`, valid control | no flag |
-| S6 | `case_011`, P10 ends 772, closes 752 | missed: copied both values, judged the window valid |
-| S6 | `case_016`, P54 starts 696, opens 698 | flagged; repair fixed the opening error, a separate travel error remained |
-| S6 | `case_003`, `case_004`, `case_017`, `case_018`, valid controls | no flags |
-
-The S6 replay sample was fixed by a written rule, with source hashes recorded, before any API call (`results/cases_v2/replay_temporal_check_six/selection.json`).
-
-**Table A5. Violations in first plans**, all 12 runs on the v2 cases (288 first plans, 33 not valid; a plan can have several).
-
-| Violation | First plans |
-|---|---:|
-| Arrival before opening | 9 |
-| Visit starts before opening | 8 |
-| Wrong visit duration | 7 |
-| Time does not add up from travel | 6 |
-| POI never visited | 6 |
-| Visit ends after closing | 5 |
-| Generation cut off, no plan | 3 |
-| Waiting before a visit | 2 |
-| Infeasibility claim on a solvable case | 1 |
-
 ### F. Rejected safeguard details
 
-**S2 whole-plan review.** Over 120 reviews: 11 invalid plans received, 8 flagged, 5 fixed and 1 turned into a false infeasibility claim; 109 valid plans received, 14 flagged, 9 turned invalid. In the API runs the review repeatedly reported an extra day that was not there (for example "the itinerary has 7 day entries, but the trip lasts exactly 6 days") and returned revisions with a single day. The CLI runs, with the same model and prompt, did not show this; the cause was not isolated.
+**S2 whole-plan review.** Over 120 reviews: 11 invalid plans received, 8 flagged, 5 fixed and 1 turned into a false infeasibility claim; 109 valid plans received, 14 flagged, 9 turned invalid. In two of the five runs that used it (S1 + S2 + S3 + S5 and S1 + S2 + S5), the review repeatedly reported an extra day that was not there (for example "the itinerary has 7 day entries, but the trip lasts exactly 6 days") and returned revisions with a single day. The other three runs, with the same model and prompt, did not show this; the cause was not isolated.
 
-**S3 recheck and abstain.** All 6 invalid answers it withheld were created by S2 in the same run (`case_021` CLI; `case_005`, `006`, `007`, `013`, `015` API). It also withheld the valid revision of `case_008`.
+**S3 recheck and abstain.** All 6 invalid answers it withheld were created by S2 in the same run (`case_021` in S1 + S2 + S3; `case_005`, `006`, `007`, `013`, `015` in S1 + S2 + S3 + S5). It also withheld the valid revision of `case_008`.
 
 **S4 worked times.** On the clustered cases, 1,231 of 1,232 stops had every written field correct; the only error was `case_010`, where P16's duration was copied as 30 instead of 60 and its end correctly added from the wrong 30. The review passed it. Output tokens rose 19%, cost 17% and total time 12%, with no reduction in first plans invalid from time arithmetic.
 

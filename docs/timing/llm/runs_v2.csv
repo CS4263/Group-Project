@@ -1,13 +1,13 @@
 run,set,folder,cases,valid,invalid,abstained,false_infeasible,median_wall_s,median_wall_valid_s,max_wall_s,total_call_s,input_tokens,output_tokens
-Base CLI,clustered,cli/schema_claude-sonnet-5-5_low_v5,24,21,3,0,0,161.9,191.4,562.7,5056.1,502023,697463
-S2 stack CLI,clustered,cli/schema_proof_verify_claude-sonnet-5-5_low_v6,24,22,2,0,0,136.8,120.5,658.5,5162.8,1063396,741178
-S3 stack CLI,clustered,cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v6,24,22,1,1,0,154.6,154.6,410.1,4454.9,1112984,628870
-S4 stack CLI,clustered,cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v11,24,23,1,0,0,164.9,170.0,658.8,4992.1,1239810,747406
-Base API,clustered,api/schema_claude-sonnet-5-5_low_v5,24,20,4,0,0,124.0,122.9,897.6,4799.9,501127,655643
-S1 API,clustered,api/schema_proof_claude-sonnet-5-5_low_v6,24,23,1,0,0,196.1,206.2,636.4,5146.9,511887,711637
-S1+S2+S3+S5 API,clustered,api/schema_proof_verify_recheck_durations_claude-sonnet-5-5_low_v6,24,18,0,6,0,181.7,193.3,514.7,5152.0,1275819,732803
-S1+S2+S5 API,clustered,api/schema_proof_verify_durations_claude-sonnet-5-5_low_v6,24,19,4,0,1,184.6,188.0,812.9,6129.7,1116112,849093
-S1+S5 API,clustered,api/schema_proof_durations_claude-sonnet-5-5_low_v6,24,21,3,0,0,140.1,140.3,979.5,6035.8,604519,826895
-Final API,clustered,api/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,23,1,0,0,157.6,174.2,606.6,5189.8,855797,760619
-Final API,corner,api/corner/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,20,4,0,0,231.3,229.4,1012.8,8840.3,885149,1264088
-Final API,uniform,api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,23,1,0,0,145.7,142.6,807.1,5028.8,967433,751339
+"Base, run 1",clustered,cli/schema_claude-sonnet-5-5_low_v5,24,21,3,0,0,161.9,191.4,562.7,5056.1,502023,697463
+S1+S2,clustered,cli/schema_proof_verify_claude-sonnet-5-5_low_v6,24,22,2,0,0,136.8,120.5,658.5,5162.8,1063396,741178
+S1+S2+S3,clustered,cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v6,24,22,1,1,0,154.6,154.6,410.1,4454.9,1112984,628870
+S1+S2+S3+S4,clustered,cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v11,24,23,1,0,0,164.9,170.0,658.8,4992.1,1239810,747406
+"Base, run 2",clustered,api/schema_claude-sonnet-5-5_low_v5,24,20,4,0,0,124.0,122.9,897.6,4799.9,501127,655643
+S1,clustered,api/schema_proof_claude-sonnet-5-5_low_v6,24,23,1,0,0,196.1,206.2,636.4,5146.9,511887,711637
+S1+S2+S3+S5,clustered,api/schema_proof_verify_recheck_durations_claude-sonnet-5-5_low_v6,24,18,0,6,0,181.7,193.3,514.7,5152.0,1275819,732803
+S1+S2+S5,clustered,api/schema_proof_verify_durations_claude-sonnet-5-5_low_v6,24,19,4,0,1,184.6,188.0,812.9,6129.7,1116112,849093
+S1+S5,clustered,api/schema_proof_durations_claude-sonnet-5-5_low_v6,24,21,3,0,0,140.1,140.3,979.5,6035.8,604519,826895
+Final,clustered,api/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,23,1,0,0,157.6,174.2,606.6,5189.8,855797,760619
+Final,corner,api/corner/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,20,4,0,0,231.3,229.4,1012.8,8840.3,885149,1264088
+Final,uniform,api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6,24,23,1,0,0,145.7,142.6,807.1,5028.8,967433,751339

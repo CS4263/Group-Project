@@ -32,18 +32,18 @@ from llm_solution.checker import check
 from llm_solution.schemas import load_instance
 
 RUNS = [  # (run label, folder under results/cases_v2, case set)
-    ("Base CLI", "cli/schema_claude-sonnet-5-5_low_v5", "clustered"),
-    ("S2 stack CLI", "cli/schema_proof_verify_claude-sonnet-5-5_low_v6", "clustered"),
-    ("S3 stack CLI", "cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v6", "clustered"),
-    ("S4 stack CLI", "cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v11", "clustered"),
-    ("Base API", "api/schema_claude-sonnet-5-5_low_v5", "clustered"),
-    ("S1 API", "api/schema_proof_claude-sonnet-5-5_low_v6", "clustered"),
-    ("S1+S2+S3+S5 API", "api/schema_proof_verify_recheck_durations_claude-sonnet-5-5_low_v6", "clustered"),
-    ("S1+S2+S5 API", "api/schema_proof_verify_durations_claude-sonnet-5-5_low_v6", "clustered"),
-    ("S1+S5 API", "api/schema_proof_durations_claude-sonnet-5-5_low_v6", "clustered"),
-    ("Final API", "api/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "clustered"),
-    ("Final API", "api/corner/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "corner"),
-    ("Final API", "api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "uniform"),
+    ("Base, run 1", "cli/schema_claude-sonnet-5-5_low_v5", "clustered"),
+    ("S1+S2", "cli/schema_proof_verify_claude-sonnet-5-5_low_v6", "clustered"),
+    ("S1+S2+S3", "cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v6", "clustered"),
+    ("S1+S2+S3+S4", "cli/schema_proof_verify_recheck_claude-sonnet-5-5_low_v11", "clustered"),
+    ("Base, run 2", "api/schema_claude-sonnet-5-5_low_v5", "clustered"),
+    ("S1", "api/schema_proof_claude-sonnet-5-5_low_v6", "clustered"),
+    ("S1+S2+S3+S5", "api/schema_proof_verify_recheck_durations_claude-sonnet-5-5_low_v6", "clustered"),
+    ("S1+S2+S5", "api/schema_proof_verify_durations_claude-sonnet-5-5_low_v6", "clustered"),
+    ("S1+S5", "api/schema_proof_durations_claude-sonnet-5-5_low_v6", "clustered"),
+    ("Final", "api/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "clustered"),
+    ("Final", "api/corner/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "corner"),
+    ("Final", "api/uniform/schema_proof_durations_temporal_claude-sonnet-5-5_low_v6", "uniform"),
 ]
 SCOPE = {"S5": {"duration"}, "S6": {"duration", "window_open", "window_close", "early_arrival"}}
 
@@ -163,7 +163,7 @@ def main():
             calls_s += sum((a.get("response") or {}).get("latency_s") or 0 for a in record["attempts"])
             tok_in += record["input_tokens"]
             tok_out += record["output_tokens"]
-            if label == "Final API":
+            if label == "Final":
                 final.append(final_stack_row(record, instance, case_set))
             for name, before, flagged, after in steps(record, "recheck" in folder):
                 b, b_codes = score(instance, before)
