@@ -58,6 +58,22 @@ The answer keys in `output/` mark all 9 as `solvable: false` with `infeasibility
 
 **"Proven" is the model's own label.** Nothing has checked the reasoning in the two proven claims. Only their conclusion is confirmed, by the answer keys.
 
+Solution A, CSP, through `verify.py`:
+
+| Case | Final answer | `verify.py` outcome | Time | Result at 800 s |
+|---|---|---|---:|---|
+| `impossible_001` | Infeasible | `UNPROVEN` | 167.2 s | Unproven |
+| `impossible_002` | Infeasible | `UNPROVEN` | 391.6 s | Unproven |
+| `impossible_003` | Infeasible | `UNPROVEN` | 420.0 s | Unproven |
+| `impossible_004` | Infeasible | `UNPROVEN` | 92.7 s | Unproven |
+| `impossible_005` | Infeasible | `UNPROVEN` | 434.7 s | Unproven |
+| `impossible_006` | Infeasible | `UNPROVEN` | 734.8 s | Unproven |
+| `impossible_007` | Infeasible | `UNPROVEN` | 96.4 s | Unproven |
+| `impossible_008` | Infeasible | `UNPROVEN` | 454.2 s | Unproven |
+| `impossible_009` | Infeasible | `UNPROVEN` | 482.0 s | Unproven |
+
+**Unproven** because a "no plan exists" answer has no output for the constraint tests to run on.
+
 ## Timings
 
 Every call, with its output tokens and time. A blank means the call did not run. The first call produces the plan or the claim; the S1 retry runs only after an unproven claim; S5 and S6 run only on a plan.
@@ -79,6 +95,20 @@ Solvable figures are from `docs/timing/llm/final_stack_cases.csv` and the paper'
 **Where the time went.** Of the 8,419 s, first calls took 6,398 s (76.0%), S1 retries 1,974 s (23.4%), and the S5 and S6 checks 47 s (0.6%). The checks are not what makes these cases slow.
 
 **Time follows tokens.** First calls ran at 7.07 to 8.01 s per 1,000 output tokens, with a median of 7.44. At that rate, 800 s is about 108k tokens. Five of the 9 first calls reached 99k tokens or more, which leaves little or no room inside the limit.
+
+Solution A, CSP, solve time per case:
+
+| Case | Total time |
+|---|---:|
+| `impossible_001` | 167.2 s |
+| `impossible_002` | 391.6 s |
+| `impossible_003` | 420.0 s |
+| `impossible_004` | 92.7 s |
+| `impossible_005` | 434.7 s |
+| `impossible_006` | 734.8 s |
+| `impossible_007` | 96.4 s |
+| `impossible_008` | 454.2 s |
+| `impossible_009` | 482.0 s |
 
 ## Trade-off on the impossible cases
 
