@@ -1,6 +1,6 @@
 # Classical vs. Contemporary AI for Multi-Day Itinerary Scheduling
 
-Aw Ming Xuan, Jonathan Zheng, Lee Zhao Rui, Tan Ming Zhe, Wong Yu Zhen
+Aw Ming Xuan, Jonathan Zheng, Lee Zhao Rui, Tan Ming Zhe, Wong Yu Zhen (Group 3)
 
 National University of Singapore, Singapore
 
@@ -8,7 +8,7 @@ Markdown copy of the group paper (`docs/splnproc2510.docm.docx`, LNCS format). O
 
 ---
 
-**Abstract.** We compare a classical constraint satisfaction solver with a large language model (LLM) planner for multi-day itinerary scheduling under temporal, travel and optional ordering, leg-length or rest constraints. We evaluate 72 solvable synthetic instances spanning three map layouts, six sizes and four constraint classes, with an 800-second limit per case. The classical solver produces 69 valid plans and three timeouts, with no invalid plans. The safeguarded LLM produces 65 valid plans, three invalid plans and four timeouts. Median runtimes are 2.66 and 190.4 seconds, respectively, although the LLM finds a valid answer first on seven cases, including all three classical-solver timeouts. Targeted safeguards recover some unsuccessful plans, whereas broad self-review can damage valid ones. Results favour the classical solver in speed and reliability on this selected benchmark, while revealing complementary failure patterns.
+**Abstract.** We compare a classical constraint satisfaction solver with a large language model (LLM) planner for multi-day itinerary scheduling under opening hours, travel times and optional ordering, leg-length or rest constraints. On 72 solvable synthetic instances with an 800 s limit, the solver returns 69 valid plans and three timeouts; the safeguarded LLM returns 65 valid plans, three silently invalid plans and four timeouts. Median runtimes are 2.66 s and 190.4 s, and the LLM finds a valid answer first on only seven cases, including the solver's three timeouts. On nine impossible instances, the solver reports infeasibility on all nine within the limit, the LLM on one. Targeted safeguards recover some plans, while broad self-review damages valid ones.
 
 **Keywords:** Itinerary scheduling, Constraint satisfaction, Large language models.
 
@@ -33,16 +33,9 @@ Here s(πᵏ₀) = τ₀, d(0) = 0, and ρᵏⱼ = 0 unless rest is enabled. Eac
 - **C3 Leg limit:** Every leg satisfies tᵢⱼ ≤ Δ, where Δ is the planted plan's longest leg plus eight minutes.
 - **C4 Rest:** Each day with at least two POIs includes one rest block between consecutive visits, lasting at least ρ_min, set to 0.6 times the longest rest permitted by the planted plan.
 
-The problem is NP-hard. Instances are synthetic and solvable by construction, with opening-window width dᵢ + W where W controls slack. We compare validity, runtime and safeguard overhead across layouts, sizes and constraint classes; costs and traveller preferences are excluded.
+The problem is NP-hard because it includes the travelling salesman problem: the planner must find an order for visiting every POI and returning to the hotel within a time limit. For 45 POIs, there are 45! ≈ 1.2 × 10⁵⁶ possible visiting orders. Multi-day planning adds the choice of which day to visit each POI, while opening hours and other rules further restrict valid routes.
 
-**Success Criteria.** We compare an exact CSP solver with an LLM (Claude Sonnet 5.5, low effort), both plain and as the final safeguarded stack (S1, S5, S6; Sect. 4), with an 800 s limit per case. We report:
-
-- **Validity:** the share of cases with a valid answer within the limit.
-- **Visibility of failure:** visible failures (timeouts, no answer) against invalid plans returned without warning.
-- **Time:** wall-clock time to the final answer, by map type, size, constraint class and slack W.
-- **Safeguard cost:** extra calls, tokens, time and money over the plain LLM.
-
-The CSP is the correctness reference, since its plans are valid by construction.
+**Success criteria.** Under an 800 s limit, we compare the CSP and plain and safeguarded LLM on valid answers, failures returned without warning, runtime and safeguard cost. An independent checker assesses plans from both solutions against the same rules.
 
 ### 1.3 Literature Review
 
@@ -50,7 +43,7 @@ The CSP is the correctness reference, since its plans are valid by construction.
 
 **LLM planners.** GPT-4 passed 0.6% of TravelPlanner [14], and NATURAL PLAN accuracy fell as trips lengthened [15]. Reasoning models do better but give no guarantees [1].
 
-**Safeguards.** Checker feedback raised TravelPlanner results from 4.4% to 20.6% [5], but self-critique cut graph-colouring accuracy from 16% to 2% [12]. Whole-plan self-review can miss errors and damage correct plans [6,12].
+**Safeguards.** Checker feedback raised TravelPlanner results from 4.4% to 20.6% [5], but self-critique cut graph-colouring accuracy from 16% to 2% [12]. Whole-plan self-review can miss errors and damage correct plans [6,12]. Checks can instead be narrowed: Chain-of-Verification answers short verification questions separately from the draft and reduces hallucination [16]. Models can partly judge whether their own answers are correct [17], and abstention lets them withhold answers they cannot support [18]. Self-refinement [19] and written intermediate steps [20] are common alternatives.
 
 **Gap.** Prior work mostly measures validity on single-trip benchmarks. It rarely compares an LLM with an exact solver on runtime or reports safeguard cost. We ask whether an LLM, with and without safeguards that never use the checker, finds valid N-day itineraries faster than an exact CSP solver, and how this depends on slack, map type and constraint class.
 
@@ -60,13 +53,9 @@ The CSP is the correctness reference, since its plans are valid by construction.
 
 Solutions A (CSP) and B (LLM) receive the same instance and rules but exchange no outputs. The LLM cannot execute code or access a solver or checker (Appendix H).
 
-### 2.1 Test Instances
+**Test Instances.** We use 72 solvable instances: three layouts (uniform, clustered, corner hotel), six sizes (45 to 56 POIs, 5 to 7 days) and four constraint classes; hidden planted plans ensure feasibility [7]. Slack was tuned using an earlier CSP, introducing selection bias and confounding between size and slack. 9 unsolvable instances, one per layout of 3 difficulty levels, shorten opening windows until CP-SAT [4] proves no plan exists; CP-SAT supported only dataset construction and validation (Appendix A).
 
-We use 72 solvable instances: three layouts (uniform, clustered, corner hotel), six sizes (45 to 56 POIs, 5 to 7 days) and four constraint classes; hidden planted plans ensure feasibility [7]. Slack was tuned using an earlier CSP, introducing selection bias and confounding between size and slack. 9 unsolvable instances, one per layout of 3 difficulty levels, shorten opening windows until CP-SAT [4] proves no plan exists; CP-SAT supported only dataset construction and validation (Appendix A).
-
-### 2.2 Checking and Evaluation
-
-Independent offline checkers validate CSP visiting orders and LLM timetables against the same rules without feedback. Each configuration runs once per case. Outcomes are valid, invalid, abstained, false infeasible, false plan or timeout; answers exceeding 800 seconds are timeouts, including retrospectively classified LLM overruns. Withheld answers never count as solved. We measure validity, runtime and safeguard overhead; single runs and dataset selection limit generalisation (Appendix A.11).
+**Checking and Evaluation.** Independent offline checkers validate CSP visiting orders and LLM timetables against the same rules without feedback. Each configuration runs once per case. Outcomes are valid, invalid, abstained, false infeasible, false plan or timeout; answers exceeding 800 seconds are timeouts, including retrospectively classified LLM overruns. Withheld answers never count as solved. We measure validity, runtime and safeguard overhead; single runs and dataset selection limit generalisation (Appendix A.11).
 
 ---
 
@@ -78,22 +67,17 @@ Solution A uses backtracking search with variable ordering, value ordering and i
 
 ### 3.2 Problem Formulation
 
-A trip of n POIs over D days is one sequence of n + D - 1 positions (Appendix B.2).
+A trip of n POIs over N days is one sequence of n + N - 1 positions (Appendix B.2).
 
 - **Variables:** X = {x<sub>1</sub>, x<sub>2</sub>, …, x<sub>n+D-1</sub>}
 - **Domains:** dom(X<sub>i</sub>) = {POI<sub>1</sub>, POI<sub>2</sub>, …, POI<sub>n</sub>, END token}, where the END token marks the end of a day.
 - **Constraints:** 2 global constraints only, each has the whole sequence as its scope (Appendix B.3).
 
-**Objective.** Order all n POIs using exactly D - 1 END tokens so that each daily route satisfies the active constraints, without waiting for POIs to open (Appendix B.4).
+**Objective.** Order all n POIs with N - 1 END tokens so each daily route satisfies the active constraints, without waiting for POIs to open (Appendix B.4).
 
 ### 3.3 Search
 
-We use the course's backtracking algorithm with node consistency to solve the CSP. In addition, we used various heuristics to optimise the solver, such as:
-
-- **Variable order: static left to right.** Assign positions sequentially because visit times depend on preceding visits.
-- **Value order: earliest possible start first.** Try earlier-starting visits first to preserve time for later visits (Appendix B.5).
-- **Inference: forward checking.** Remove assigned POIs from all later domains.
-- **Inference: POI feasibility check.** Prune branches where an unvisited POI cannot fit on any remaining day (Appendix B.6).
+We use the course's backtracking algorithm with node consistency, plus four heuristics: (1) static left-to-right variable order, since visit times depend on preceding visits; (2) earliest-start-first value order, to preserve time for later visits (Appendix B.5); (3) forward checking, which removes assigned POIs from later domains; and (4) a POI feasibility check, which prunes branches where an unvisited POI cannot fit on any remaining day (Appendix B.6).
 
 ---
 
@@ -105,17 +89,17 @@ The LLM generates complete itineraries. Safeguards inspect only the instance and
 
 ### 4.2 Model, Input and Output
 
-Claude Sonnet 5.5 runs at low reasoning effort through sequential API calls. Prompt `v6` supplies scheduling rules, labelled travel rows, opening windows, latest starts and a worked example. Category-encoding identifiers are removed. API-enforced JSON contains a timetable or infeasibility claim (Appendix C).
+Claude Sonnet 5.5 runs at low reasoning effort through sequential API calls. At maximum effort a single call was still reasoning after 10 minutes, where low effort answered in 25 s, and DeepSeek Flash wrote 4 to 7 times more tokens and falsely declared a case infeasible (Appendix I). Prompt `v6` supplies scheduling rules, labelled travel rows, opening windows, latest starts and a worked example. Category-encoding identifiers are removed. API-enforced JSON contains a timetable or infeasibility claim (Appendix D).
 
 ### 4.3 Workflow
 
-Generation is followed by three safeguards, each permitting at most one corrective call:
+Generation is followed by three safeguards, each allowed one corrective call:
 
-- **S1 Evidence-gated infeasibility:** Claims without both a proven flag and a permitted proof type trigger one retry requesting an itinerary.
+- **S1 Evidence-gated infeasibility:** Claims without both a proven flag and a permitted proof type trigger one retry requesting an itinerary, so a "no plan" answer stands only on the model's own evidence [17,18].
 - **S5 Factored duration check:** The model compares required durations with scheduled end minus start; mismatches trigger one repair.
 - **S6 Temporal consistency check:** The model derives starts from scheduled ends and required durations, then checks scheduled starts and opening windows; flags trigger one full-plan repair.
 
-The normal path uses three calls, with at most six. Code assembles prompts and routes model flags without comparing times or durations. Unparseable checks and non-plan repairs retain the previous plan. Alternatives S2 to S4 were evaluated and rejected (Section 6; Appendix G).
+S5 and S6 follow Chain-of-Verification [16]: they split checking into short questions per visit rather than reviewing the whole plan. The normal path uses three calls, with at most six. Code assembles prompts and routes model flags without comparing times or durations. Unparseable checks and non-plan repairs retain the previous plan. Alternatives S2 to S4 were evaluated and rejected (Section 6; Appendix G).
 
 ### 4.4 Evaluation Protocol
 
@@ -125,19 +109,17 @@ The plain LLM and safeguarded configurations follow Section 2's evaluation proto
 
 ## 5 Trade-off Analysis
 
-**Overall.** The expected trade-off appeared in only 7 of 72 solvable cases and none of the 9 impossible cases. On the other 65, Solution A answered validly and first, leading at every limit up to 800 s (Table F10).
+The expected trade-off, a fast LLM against a slow but correct solver, appeared in only 7 of 72 solvable cases and none of the 9 impossible cases. On the other 65, Solution A answered validly and first, leading at every limit up to 800 s (Table F10).
 
-**Correctness, and the Visibility of Failure.** Solution A returned 69 valid plans and three timeouts, with no invalid answers. Solution B returned 65 valid plans, three invalid plans and four timeouts. Solution A failures are visible, while the invalid Solution B plans carry no warning. Each method solved every case the other failed (Table F8).
+**Correctness and Visibility of Failure.** On 72 solvable cases, the CSP returned 69 valid plans and three visible timeouts; the LLM returned 65 valid plans, three invalid plans without warning, and four timeouts. Each solved the cases the other missed (Table F8). On nine impossible cases, the CSP reported infeasibility within 800 seconds, while the LLM returned one infeasibility claim it marked proven, six timeouts, and two incomplete plans that silently omitted POIs. S5 and S6 missed those omissions, and S1 retries discarded two correct but unproven claims (Table F9).
 
-**Impossible cases.** The gap widens when no plan exists (Table F9). In nine cases with no feasible plan, Solution A reported infeasibility within 800 seconds. Solution B returned one claim it marked, six timeouts, and two incomplete plans that omitted POIs. S5 and S6 missed the omissions, while S1 retries discarded two correct but unproven claims.
+**Speed.** Median runtimes were 2.66 seconds for the CSP solution and 190.4 seconds for the LLM Solution, which took a median of 111 times longer on 62 jointly solved cases. The LLM was first only where search passed 200 s or timed out (Table F8b). The CSP pays for its guarantee on no-plan cases: its median rose 158-fold to 420 s against the LLM's 4.8-fold to 906 s, though it stayed first on all 9.
 
-**Speed.** Median runtimes were 2.66 seconds for Solution A and 190.4 seconds for Solution B, which took a median of 111 times longer on 62 jointly solved cases. The LLM was first only where search passed 200 s or timed out (Table F11). The CSP pays for its guarantee on no-plan cases: its median rose 158-fold to 420 s against the LLM's 4.8-fold to 906 s, though it stayed first on all 9.
+**What Drives Each Solution's Time.** LLM latency closely followed output tokens (Pearson r = 0.997; Fig. E6). CSP search improvements reduced the clustered median from 211 s under parallel load to 0.83 s (A.7). Size and slack showed weaker associations, but dataset selection and their confounding prevent causal conclusions.
 
-**What Drives Each Solution's Time.** Solution B planning latency closely followed output tokens (Pearson r = 0.997; Fig. E6). Runtime associations with size and slack were weaker for both methods. Dataset selection and confounding of size and slack prevents causal conclusions.
+**Predictability.** Both methods exhibited long runtime tails. The LLM Solution validity also varied: the same prompt produced 21 and 20 valid plans on the same 24 cases (Base runs 1 and 2, Fig. E3). The longer generation did not ensure correctness.
 
-**Predictability.** Both methods exhibited long runtime tails. Solution B validity also varied: the same prompt produced 21 and 20 valid plans on the same 24 cases (Base runs 1 and 2, Fig. E3). The longer generation did not ensure correctness.
-
-**Cost of Correctness Inside Solution B.** Safeguards consumed 11.5% of model-call time. Solution B used 5.5 million tokens, about $33 at list prices. Spending did not track validity: S1 alone matched the final stack's 23 valid plans on clustered cases, while the most expensive configuration returned 19.
+**Cost of Correctness Inside the LLM Solution.** Safeguards consumed 11.5% of model-call time. The LLM Solution used 5.5 million tokens, about $33 at list prices. Spending did not track validity: S1 alone matched the final stack's 23 valid plans on clustered cases, while the most expensive configuration returned 19.
 
 ---
 
@@ -147,9 +129,17 @@ Plausible but invalid itineraries can cause travellers to miss visits, while fal
 
 In the final 72-case run, 61 initial answers were valid. S1 recovered one unproven infeasibility claim, while S5 and S6 each repaired two plans, producing 66 valid answers before applying the runtime limit. No initially valid plan was damaged. Across the wider safeguard experiments, S5 detected three of four duration errors within its scope, and S6 detected all three window errors within its scope. Each also raised one false alarm, although the affected plans remained valid.
 
-Rejected safeguards illustrate the risks of self-review. Whole-plan review (S2) repaired five invalid plans but changed nine valid plans into invalid ones. Rechecking with abstention (S3) withheld six invalid answers and one valid answer. Explicit calculations (S4) increased output tokens without reducing arithmetic errors (Appendix G).
+Rejected safeguards illustrate the risks of self-review. Whole-plan review (S2), in the style of Self-Refine [19], repaired five invalid plans but changed nine valid plans into invalid ones. Rechecking with abstention (S3) [18] withheld six invalid answers and one valid answer. Explicit calculations (S4), a scratchpad [20], increased output tokens without reducing arithmetic errors (Appendix G).
+
+The no-plan cases reveal a safeguard trade-off. S1 reduced false infeasibility claims from 12 of 20 to zero on earlier solvable cases (Appendix I), but on nine impossible cases its retries fixed nothing, discarded two correct but unproven claims, and consumed 23.4% of run time. S5 and S6 missed two plans that omitted POIs because they checked only visits included in the plans.
 
 Targeted checks therefore reduced specific failures but did not certify correctness. One S6 repair corrected an opening-time violation while introducing two closing-time violations. The silent errors reported in Section 5 show that model-generated checks and proof labels remain fallible. These safeguards support risk reduction; they do not justify presenting an itinerary as independently verified.
+
+---
+
+## 7 Conclusions and Limitations
+
+On this benchmark the CSP solver was faster and more reliable: it answered validly and first on 65 of 72 solvable cases, reported all 9 impossible cases as infeasible, and its only failures were visible timeouts. The LLM led only where the search stalled, and five of its answers were wrong without warning. Its real advantage is convenience: it takes a request in plain language, whereas a solver must be built for each problem by someone who can encode the constraints. Targeted safeguards caught some errors, broad self-review introduced new ones, and none could certify a plan. LLM itineraries should therefore be presented as drafts to be verified, as half of travellers already do [10]. Results are limited by single runs, instances selected on an earlier solver, and synthetic maps; future work should test real POI data and a controlled sweep of window slack W on fixed instances.
 
 ---
 
@@ -170,6 +160,11 @@ Targeted checks therefore reduced specific failures but did not certify correctn
 13. Uchoa, E., Pecin, D., Pessoa, A., Poggi, M., Vidal, T., Subramanian, A.: New benchmark instances for the Capacitated Vehicle Routing Problem. European Journal of Operational Research 257(3), 845-858 (2017). https://doi.org/10.1016/j.ejor.2016.08.012
 14. Xie, J., Zhang, K., Chen, J., et al.: TravelPlanner: a benchmark for real-world planning with language agents. In: Proceedings of the 41st International Conference on Machine Learning. Proceedings of Machine Learning Research, vol. 235, pp. 54590-54613. PMLR (2024). https://proceedings.mlr.press/v235/xie24j.html
 15. Zheng, H.S., Mishra, S., Zhang, H., et al.: NATURAL PLAN: benchmarking LLMs on natural language planning. arXiv:2406.04520 (2024). https://doi.org/10.48550/arXiv.2406.04520
+16. Dhuliawala, S., Komeili, M., Xu, J., et al.: Chain-of-Verification reduces hallucination in large language models. In: Findings of the Association for Computational Linguistics: ACL 2024, pp. 3563-3578. Association for Computational Linguistics (2024). https://doi.org/10.18653/v1/2024.findings-acl.212
+17. Kadavath, S., Conerly, T., Askell, A., et al.: Language models (mostly) know what they know. arXiv:2207.05221 (2022). https://doi.org/10.48550/arXiv.2207.05221
+18. Wen, B., Yao, J., Feng, S., et al.: Know your limits: a survey of abstention in large language models. Transactions of the Association for Computational Linguistics 13, 529-556 (2025). https://doi.org/10.1162/tacl_a_00754
+19. Madaan, A., Tandon, N., Gupta, P., et al.: Self-Refine: iterative refinement with self-feedback. In: Advances in Neural Information Processing Systems, vol. 36 (2023). https://arxiv.org/abs/2303.17651
+20. Nye, M., Andreassen, A.J., Gur-Ari, G., et al.: Show your work: scratchpads for intermediate computation with language models. arXiv:2112.00114 (2021). https://doi.org/10.48550/arXiv.2112.00114
 
 ---
 
@@ -272,7 +267,7 @@ Cases were selected using the run time of an earlier version of Solution A on a 
 | 5x11 | 294.4 / 519.6 / 241.7 / 670.4 | 424.5 / 173.0 / 155.1 / 470.4 | 431.6 / 268.4 / 190.5 / 189.6 |
 | 7x8 | 632.1 / 650.1 / 456.0 / 872.8 | 519.5 / 572.8 / 468.4 / 591.1 | 409.9 / 312.6 / 578.5 / 277.1 |
 
-The improved Solution A that the paper evaluates is much faster on the same cases (median 2.66 s; on clustered 0.83 s against 211.1 s for the selection solver; Sect. 5.2) and its time follows size only weakly (Spearman +0.27). So the set is not tuned to the solver being reported: it was tuned to its predecessor, and is now a mixed set in which 31 cases solve in under 1 s and 3 do not finish in 800 s.
+The improved Solution A that the paper evaluates is much faster on the same cases (median 2.66 s; on clustered 0.83 s against 211.1 s for the selection solver; Sect. 5) and its time follows size only weakly (Spearman +0.27). So the set is not tuned to the solver being reported: it was tuned to its predecessor, and is now a mixed set in which 31 cases solve in under 1 s and 3 do not finish in 800 s.
 
 ### A.8 Earlier Case Sets
 
@@ -382,14 +377,16 @@ Values are tried in the order P4, P9, P7, P11, END. P7 is nearest but cannot sta
 
 ### B.6 Inference
 
-| Step | What it does |
-|---|---|
-| Forward Checking | Removes assigned POI from every later position, tests each value of the next position against the constraints. |
-| POI Feasibility Check | Each unvisited POI must fit today or be open on a later day |
-| | For every set of remaining days, POIs that can only go on those days must fit in the time those days offer |
-| | POIs that can never share a day are grouped before search, a group with more unvisited members than days left fails (by pigeonhole principle) |
+| Step | What it does | Why it speeds up search |
+|---|---|---|
+| Forward Checking | Removes assigned POI from every later position, tests each value of the next position against the constraints. | Each assignment removes one value from later domains. If the next domain becomes empty, the search backtracks before descending into it. |
+| POI Feasibility Check | Each unvisited POI must fit today or be open on a later day | A POI with no valid placement is detected immediately, without first trying every arrangement of the POIs in between. |
+| POI Feasibility Check | For every set of remaining days, POIs that can only go on those days must fit in the time those days offer | Detects when POIs collectively exceed a day's capacity, even if each fits individually, and prunes the branch before reaching that day. |
+| POI Feasibility Check | POIs that can never share a day are grouped before search, a group with more unvisited members than days left fails (by pigeonhole principle) | Detects pairwise conflicts between POIs that time checks miss. The groups are computed once, making each check efficient. |
 
-AC-3 is not useful here since it needs binary constraints, but in this case we only have global constraints, hence for AC-3 to be applied, we will need many iterations. For instance, if we have number of slots n = 45, number of days D = 5 and number of POIs = 46, the variables size |X| = n + D - 1 = 45 + 5 - 1 = 49 and domain size |dom| = 46. The total number of arcs is 49 x 48 = 2352, so the number of iterations per pass is 2352 x 46 = 108,192, and therefore the number of iterations along one path to a full plan is 49 x 108,192 = 5.3 × 10⁶, which is infeasible.
+### B.7 Other Optimisations
+
+**Failure Caching.** When every continuation of a partial plan fails, the search records its state: the day, the visited POIs, the current place, whether today has one visit, and whether rest was taken, plus the range of times its last visit can end. A later partial plan with the same state and an end range inside a recorded one is skipped. The rest of the search depends only on this state, not on the order of earlier visits, so no valid plan is lost. This speeds up the search since partial plans that visit the same POIs in a different order reach the same state. Each remaining sub-problem is therefore searched once, not once per visiting order.
 
 ---
 
@@ -612,6 +609,8 @@ The S6 replay sample was fixed by a written rule, with source hashes recorded, b
 
 By graph type, Solution A's median is 0.83 s (clustered), 9.99 s (corner) and 1.52 s (uniform); Solution B's is 157.6 s, 231.3 s and 145.7 s.
 
+**Table F8b. The 7 cases where Solution B returned a valid answer first.**
+
 | Case | Type, size, class | W | Solution A | Solution B |
 |---|---|---:|---:|---:|
 | `case_011` | clustered 5×10 c | 108 | 334.3 s | 118.4 s |
@@ -622,7 +621,7 @@ By graph type, Solution A's median is 0.83 s (clustered), 9.99 s (corner) and 1.
 | `case_055` | uniform 6×8 c | 131 | timeout | 96.0 s |
 | `case_067` | uniform 5×11 c | 223 | timeout | 320.2 s |
 
-The 7 cases where Solution B returned a valid answer first.
+**Table F8c. Solution A and Solution B by window slack W**, all 72 solvable cases, 800 s limit per case.
 
 | W | Cases | Solution A median | Solution B median | A valid | B valid | B first and valid |
 |---|---:|---:|---:|---:|---:|---:|
