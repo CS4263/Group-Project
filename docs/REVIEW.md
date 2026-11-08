@@ -4,6 +4,27 @@ Review of the current paper (first copy in `docs/splnproc2510.docm.docx`, mirror
 
 Note on the docx: it holds three copies of the paper plus the LNCS template's sample text. The current paper is the first copy; two older drafts follow in later sections. They are not hidden, so a whole-document PDF export would include them. Delete them before exporting.
 
+## Status
+
+State of the paper after the latest docx update, item by item.
+
+| Item | Status |
+|---|---|
+| 1 Group number | Done (Group 3) |
+| 2 Safeguard literature | Done: refs 16 to 20, cited in 1.3, 4.3 and 6 |
+| 3 Failure caching and proof | Partly: B.7 now describes the cache and why no valid plan is lost; Section 3.3 does not mention it and B.1 is unchanged |
+| 4 Complexity | Done |
+| 5 Impossible cases in Section 6 | Done |
+| 6 Base run 1 in Table F3 | Open: F3 still has one Base row and no note on CLI runs |
+| 7 Broken references | Done, but the Table F8c caption has a stray `**` after "W" |
+| 8 Expected trade-off defined | Done |
+| 9 Impossible-case wording | Done |
+| 10 Notation | Partly: 3.2 text uses N, but the Variables line still reads x<sub>n+D-1</sub> |
+| 11 Model choice | Done |
+| 12 Conclusion | Done (Section 7) |
+| 13 Engineering effort | Done |
+| 14 Minor wording | Partly: AC-3 paragraph removed, A.11 fixed, Section 3.3 rewritten; Section 5 now mixes "LLM Solution" and "LLM solution" |
+
 ## Must Fix
 
 1. **No group number on the title page.** The brief requires the title page to include the group number. It is not in the paper or anywhere in the repo.
