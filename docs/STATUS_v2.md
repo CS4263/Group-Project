@@ -660,9 +660,26 @@ python3 -m llm_solution.evaluate --client api \
 - [ ] Run the controlled W sweep for Solution A and the final Solution B; update the trade-off analysis with results by graph type and slack.
 - [ ] Optional: implement and evaluate the concise-reasoning prompt separately, after the main comparison is complete.
 
+## Impossible cases
+
+`input/impossible_001` to `impossible_009` have no valid plan: one per map type and difficulty level, with CP-SAT's proofs behind the labels. Each solution ran once per case under the 800 s limit; per-case results are in [IMPOSSIBLE.md](IMPOSSIBLE.md).
+
+| | Solution A, CSP | Solution B, final stack |
+|---|---:|---:|
+| Correct answer within 800 s | 9 of 9 | 1 of 9 |
+| Correct answer, ignoring the limit | 9 of 9 | 2 of 9 |
+| False plans (silent) | 0 | 2 (`impossible_003`, `004`) |
+| Timeouts | 0 | 6 |
+| Median time per case | 420.0 s | 905.6 s |
+| Total time | 3,273.6 s | 8,419.2 s |
+
+- **Solution A answered first on all 9.** `verify.py` marks its answers `UNPROVEN` because these cases have no short certificate, so its correctness here rests on exhausting the search and agreeing with CP-SAT.
+- **Solution B only counts claims it marked proven.** `evaluate.py` also scores the unproven claim on `impossible_009` as correct, which gives 3. Nobody has checked the reasoning in its two proven claims.
+- **Proving no plan costs Solution A far more than finding one.** Its median rises 158-fold from the 72 solvable cases, against Solution B's 4.8-fold.
+
 ## Trade-off: Solution A against Solution B
 
-The trade-off between the CSP solver and the LLM, on correctness, speed, cost and predictability, is in [TRADEOFF.md](TRADEOFF.md).
+The trade-off between the CSP solver and the LLM, on correctness, speed, cost and predictability, is in [TRADEOFF.md](TRADEOFF.md). The current analysis, including the impossible cases, is Section 5 of [SUMMARY.md](SUMMARY.md).
 
 ## Files
 
@@ -675,6 +692,7 @@ The trade-off between the CSP solver and the LLM, on correctness, speed, cost an
 - `docs/timing/llm/final_stack_corner_uniform.csv`: the selected stack on corner and uniform, per case: size, class, W, first-plan outcome, final outcome, seconds per stage, tokens and violations; raw attempts remain in the ignored `results/cases_v2/api/corner/` and `results/cases_v2/api/uniform/` folders.
 - `docs/timing/llm/s10_clustered.csv`: per-case S10 API results, call timings and token counts; raw attempts remain in the ignored `results/cases_v2/api/` folder.
 - `docs/timing/llm/clustered.csv`: the Base, S4 stack, kept stack and S8 runs on the clustered cases, per case (outcome, call times, tokens, first call tokens, violations), with W, total POIs and the CSP and CP-SAT times alongside. `scripts/plot_llm_windows.py` draws `fig_time_vs_size_and_window.png` and `fig_tokens_vs_size_and_window.png` from it. The raw run files are in `results/cases_v2/cli/` (not committed).
+- `docs/IMPOSSIBLE.md`: both solutions' results on the 9 impossible cases.
 - `archive/cases_v1/`: the 112 cases, their answer keys and their timing.
 
 ## Open

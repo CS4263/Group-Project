@@ -1,6 +1,6 @@
-# Impossible test cases: Solution B timings and trade-off
+# Impossible test cases: timings and trade-off
 
-This document records how Solution B's final stack did on the 9 impossible cases, `input/impossible_001` to `input/impossible_009`, and why we think it is weaker than Solution A on them. These cases test the opposite of the 72 cases in the paper: there, every instance has a plan, so a claim of infeasibility is always wrong; here, no instance has a plan, so returning any plan is always wrong.
+This document records how both solutions did on the 9 impossible cases, `input/impossible_001` to `input/impossible_009`, and why we think Solution B is weaker than Solution A on them. These cases test the opposite of the 72 cases in the paper: there, every instance has a plan, so a claim of infeasibility is always wrong; here, no instance has a plan, so returning any plan is always wrong.
 
 **Setup.** Base + S1 + S5 + S6 (config `schema_proof_durations_temporal`, prompt `v6`, `claude-sonnet-5-5`, low effort, Claude API), 1 run per case, one call at a time. S5 and S6 are the paper's labels; `STATUS_v2.md` and the code call them S9 and S10. The run had no time limit, so the 800 s limit is applied afterwards, as it was for the 72 cases.
 
@@ -11,7 +11,7 @@ This document records how Solution B's final stack did on the 9 impossible cases
 - **1 of 9 is valid within 800 s.** Only 2 of 9 are valid at all, and `impossible_002` took 813.9 s, so it counts as a timeout.
 - **6 of 9 time out, and 2 of 9 are silent invalid plans.** The two plans leave out POIs and look like normal answers.
 - **The cases take about 5 times as long as solvable ones.** Median time per case is 905.6 s, against 190.4 s on the 72 solvable cases.
-- **Solution A has no saved times on these 9 cases,** so the comparison below is about how each solution works and how it fails, not about speed on these cases.
+- **Solution A reported no plan on all 9 within the limit,** at a median of 420.0 s, and answered before Solution B on every case.
 
 ## The cases
 
@@ -112,14 +112,15 @@ Solution A, CSP, solve time per case:
 
 ## Trade-off on the impossible cases
 
-This section covers only these 9 cases. The causes below are our reading of the data, and we did not test any of them in isolation. Solution A has no saved results on these cases, so its column shows what its design guarantees, not what was measured.
+This section covers only these 9 cases. The causes below are our reading of the data, and we did not test any of them in isolation. Solution A's results are one run per case, from the tables above.
 
 | | Solution A, CSP | Solution B, final stack |
 |---|---|---|
-| Valid within 800 s | No saved results | 1 of 9 |
+| Correct answer within 800 s | 9 of 9 (reported no plan) | 1 of 9 |
+| Median / total time | 420.0 s / 3,273.6 s | 905.6 s / 8,419.2 s |
 | How "no plan exists" is reached | Search runs out of options (paper, Sect. 3.4) | Model's own reasoning and label |
 | Can it return an invalid plan? | No, by construction | Yes: 2 on these 9 cases |
-| How failure shows | A timeout, which the user can see | 6 timeouts, or a plan that looks valid (2) |
+| How failure shows | No failure on these cases; a timeout would be visible | 6 timeouts, or a plan that looks valid (2) |
 
 **1. Proving that no plan exists means ruling out every plan.** A search for a plan would end as soon as one good arrangement is found. These cases have no such ending, because the answer is a statement about all arrangements. Solution A is built for this: its search covers the whole space, and a branch is dropped only when it already breaks a constraint, so running out of options is a proof. Solution B has no such structure, and it can only conclude "impossible" by writing an argument.
 
@@ -141,7 +142,7 @@ This section covers only these 9 cases. The causes below are our reading of the 
 
 **6. The safeguards do not look at what is missing.** S5 and S6 check the visits a plan contains, so a POI left out gives them nothing to flag. Both flagged nothing on `impossible_003` and `impossible_004`, and apart from the missing POIs those plans broke no rule. A user would see a normal itinerary that skips 2 or 4 places, when the right answer is that the trip cannot be done. Every plan Solution A returns visits every POI, because a plan is only complete when all POIs are placed, and `verify.py` checks it with separate code.
 
-**7. Solution B cannot show that its "no plan" answer is right.** The project rules forbid an external checker inside Solution B, so `proven` is only the model's opinion of its own reasoning. A reader has to trust it or check a long argument by hand. Solution A's answer rests on its correctness proof, and `verify.py` also reports `UNPROVEN` if its own separate tests cannot confirm the claim.
+**7. Solution B cannot show that its "no plan" answer is right.** The project rules forbid an external checker inside Solution B, so `proven` is only the model's opinion of its own reasoning. A reader has to trust it or check a long argument by hand. Solution A's answer rests on its correctness proof, and `verify.py` reports `UNPROVEN` when its own separate tests cannot confirm the claim, as on all 9, because these cases have no short certificate. CP-SAT's proofs (the paper's Appendix A.12) back the labels.
 
 ### What Solution B still offers
 
